@@ -114,8 +114,9 @@ export class InfoCard {
                 .map(({ s, v }) => `<div class="row" style="justify-content:space-between;padding:2px 0"><span class="row" style="gap:6px"><img src="${slimeURL(s.species, s.evo, 1)}" width="34" height="36" alt=""><span style="color:${RARITY_COLORS[SLIMES[s.species].rarity]}">${esc(s.name)}</span><span class="meta">${s.building !== null ? '작업 중' : '대기'}</span></span><span class="row" style="gap:6px"><span class="tag ${v >= 0.3 ? 'g' : v >= 0.15 ? 'y' : ''}">${pct(v)}</span><button class="btn small primary" data-a="iassign" data-v="${s.id}">배치</button></span></div>`)
                 .join('')}</div>`
             : '<div class="ds">이 행성에 배치할 슬라임이 없어요</div>';
-        } else body += `<div class="btnrow"><button class="btn small" data-a="ipick">${ic('slime')} 슬라임 배치</button></div>`;
+        } else body += `<div class="btnrow"><button class="btn small" data-a="ipick">${ic('slime')} 슬라임 배치</button><button class="btn small" data-a="ioptimize" title="이 행성의 모든 슬라임을 가장 효율 좋게 다시 배치">${ic('star')} 최적 배치</button></div>`;
       }
+      if (b.slimes.length) body += `<div class="ds meta">배치된 슬라임은 건물 안에서 일하며 가끔 문 앞에 나와요.</div>`;
     }
     // 특수 기능
     const feat: string[] = [];
@@ -253,6 +254,10 @@ export class InfoCard {
         break;
       case 'iunassign':
         core.slimes.assign(Number(v), null);
+        break;
+      case 'ioptimize':
+        this.picking = false;
+        this.ui.optimizeSlimes();
         break;
       case 'upgrade':
         if (core.buildings.upgrade(Number(v))) app.sfx.play('upgrade');

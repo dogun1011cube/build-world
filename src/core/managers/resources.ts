@@ -165,7 +165,7 @@ export class ResourceManager {
     const sp = SLIMES[s.species];
     const out: ResMap = {};
     const fam = this.core.slimes.familyBonus(p, s.species);
-    const mult = RARITY_POWER[sp.rarity] * EVO_MULT[s.evo] * (1 + 0.06 * (s.level - 1)) * (s.building != null ? 0.35 : 1) * fam;
+    const mult = RARITY_POWER[sp.rarity] * EVO_MULT[s.evo] * (1 + 0.06 * (s.level - 1)) * (s.building != null ? WORKING_PASSIVE : 1) * fam;
     for (const [k, v] of Object.entries(sp.passive)) {
       const r = k as ResourceId;
       out[r] = (v as number) * mult * this.globalMult(r) * this.localMult(p, r);
@@ -264,6 +264,9 @@ export class ResourceManager {
     return this.getPlan().find((e) => e.kind === 'building' && e.id === buildingId);
   }
 }
+
+/** 건물에서 일하는 슬라임이 유지하는 자체(대기) 생산 비율 */
+export const WORKING_PASSIVE = 0.8;
 
 export function slimeContribution(s: SlimeInst, affinity: string): number {
   const sp = SLIMES[s.species];

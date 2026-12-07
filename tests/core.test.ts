@@ -5,6 +5,7 @@ import { BUILDINGS, type BuildingId } from '../src/data/buildings';
 import { TECHS } from '../src/data/research';
 import { GRID } from '../src/core/managers/planet';
 import { STAGES } from '../src/data/planets';
+import { maxAssignment } from '../src/core/assign';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -159,6 +160,48 @@ describe('core', () => {
     expect(loaded.planets[0].buildings.length).toBe(1);
     const core2 = new GameCore(loaded);
     expect(core2.state.slimes.length).toBe(1);
+  });
+
+  it('hungarian assignment finds the best total', () => {
+    // 탐욕(0→열0)이면 3+1=4, 최적은 2+4=6
+    expect(maxAssignment([[3, 2], [4, 1]]).join()).toBe('1,0');
+    // 무작위 행렬을 완전 탐색과 비교
+    for (let t = 0; t < 30; t++) {
+      const n = 1 + (t % 4), m = n + (t % 3);
+      const v = Array.from({ length: n }, () => Array.from({ length: m }, () => Math.round(Math.random() * 20 - 5)));
+      const pick = maxAssignment(v);
+      expect(new Set(pick).size).toBe(n);
+      const got = pick.reduce((a, j, i) => a + v[i][j], 0);
+      let best = -Infinity;
+      const rec = (i: number, used: Set<number>, sum: number) => {
+        if (i === n) return void (best = Math.max(best, sum));
+        for (let j = 0; j < m; j++) if (!used.has(j)) { used.add(j); rec(i + 1, used, sum + v[i][j]); used.delete(j); }
+      };
+      rec(0, new Set(), 0);
+      expect(got).toBe(best);
+    }
+  });
+
+  it('optimal slime placement puts slimes where they help most', () => {
+    const core = new GameCore(GameCore.newState(11));
+    const p = core.planets.active;
+    for (const type of ['forager', 'miningPit', 'miningPit'] as BuildingId[]) {
+      const spot = findSpot(core, type)!;
+      core.buildings.place(type, spot.x, spot.y, { free: true, instant: true });
+    }
+    core.slimes.create('mineral', p, { level: 3 });
+    core.slimes.create('botanical', p, { level: 3 });
+    for (let i = 0; i < 5; i++) core.step(0.2);
+    const r = core.slimes.optimize(p);
+    expect(r.after).toBeGreaterThan(r.before);
+    const typeOf = (sp: string) => { const s = core.state.slimes.find((x) => x.species === sp)!; return p.buildings.find((b) => b.id === s.building)?.type; };
+    expect(typeOf('mineral')).toBe('miningPit');
+    expect(typeOf('jelly')).toBe('forager');
+    // 성향이 맞는 건물이 없으면 쉬게 둠 (자체 생산이 더 이득)
+    expect(typeOf('botanical')).toBeUndefined();
+    // 다시 돌리면 더 바꿀 것이 없음
+    expect(core.slimes.optimize(p).changed).toBe(0);
+    for (const b of p.buildings) expect(b.slimes.length).toBeLessThanOrEqual(core.buildings.slots(b));
   });
 
   it('rejects corrupted saves gracefully', () => {

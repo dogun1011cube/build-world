@@ -24,6 +24,9 @@ export function W(x: number, y: number): [number, number] {
 
 interface BView {
   inst: BuildingInst;
+  /** 그릴 때의 위치 — inst는 같은 객체라 이동하면 함께 바뀌므로 따로 기억 */
+  bx: number;
+  by: number;
   img: Phaser.GameObjects.Image;
   glow: Phaser.GameObjects.Image | null;
   spr: BuildingSprite;
@@ -61,6 +64,10 @@ interface SView {
   goal: { x: number; y: number } | null;
   key: string;
   happy: number;
+  /** 배치된 건물 안에 들어가 있음 */
+  inside: boolean;
+  /** 들어가기·나오기·문 앞에 나오기 애니메이션 중 */
+  anim: boolean;
 }
 
 interface GroundObj {
@@ -226,7 +233,14 @@ export class PlanetScene extends Phaser.Scene {
       ev.on('settings', () => this.applySettings()),
       ev.on('mega', () => undefined),
       a.on('mode', () => this.onMode()),
-      a.on('select', () => this.drawOverlay()),
+      a.on('select', (id: number | null) => {
+        this.drawOverlay();
+        if (id == null) return;
+        const b = this.planet.buildings.find((o) => o.id === id);
+        if (!b) return;
+        let k = 0;
+        for (const v of this.slimes.values()) if (v.s.building === id && v.inside) this.peekSlime(v, b, 120 * k++);
+      }),
       a.on('focus', (t: { x: number; y: number }) => this.focusTile(t.x, t.y)),
       a.on('panel', (w: number) => (this.padTarget = w || 0)),
       a.on('view', (v: string) => this.onView(v)),
@@ -270,10 +284,7 @@ export class PlanetScene extends Phaser.Scene {
     this.planetId = this.planet.id;
     for (const v of this.views.values()) this.destroyView(v);
     this.views.clear();
-    for (const v of this.slimes.values()) {
-      v.img.destroy();
-      v.shadow.destroy();
-    }
+    for (const v of this.slimes.values()) this.destroySlime(v);
     this.slimes.clear();
     this.fx.clear();
     this.buildTerrain();
@@ -417,7 +428,7 @@ export class PlanetScene extends Phaser.Scene {
       let v = this.views.get(b.id);
       const tier = tierOf(b.level);
       const built = b.progress >= 1;
-      if (v && (v.tier !== tier || v.inst.x !== b.x || v.inst.y !== b.y || v.built !== built || v.inst.type !== b.type)) {
+      if (v && (v.tier !== tier || v.bx !== b.x || v.by !== b.y || v.built !== built || v.inst.type !== b.type)) {
         this.destroyView(v);
         v = undefined;
       }
@@ -443,7 +454,7 @@ export class PlanetScene extends Phaser.Scene {
     const [wx, wy] = W(b.x + s, b.y + s);
     const depth = OBJ + (b.x + b.y + s) * 10 + 2;
     const img = this.add.image(wx, wy, spr.key).setOrigin(spr.ox, spr.oy).setDepth(depth);
-    const v: BView = { inst: b, img, glow: null, spr, tier, built, scaffold: null, bar: null, blades: null, alert: null, extra: null, lights: [], smokeT: Math.random() * 2, phase: Math.random() * 6 };
+    const v: BView = { inst: b, bx: b.x, by: b.y, img, glow: null, spr, tier, built, scaffold: null, bar: null, blades: null, alert: null, extra: null, lights: [], smokeT: Math.random() * 2, phase: Math.random() * 6 };
     if (!built) {
       img.setAlpha(0.85);
       const sc = texScaffold(s);
@@ -536,11 +547,131 @@ export class PlanetScene extends Phaser.Scene {
     }
     for (const [id, v] of this.slimes) {
       if (!seen.has(id)) {
-        v.img.destroy();
-        v.shadow.destroy();
+        this.destroySlime(v);
         this.slimes.delete(id);
       }
     }
+  }
+
+  private destroySlime(v: SView) {
+    this.tweens.killTweensOf(v.img);
+    this.tweens.killTweensOf(v.shadow);
+    v.img.destroy();
+    v.shadow.destroy();
+  }
+
+  /** 슬라임이 배치된 건물 (이 행성에 있을 때) */
+  private workplace(v: SView): BuildingInst | undefined {
+    if (v.s.building === null) return undefined;
+    return this.planet.buildings.find((o) => o.id === v.s.building);
+  }
+
+  /** 건물 입구 — 화면 앞쪽(아래)의 빈 칸을 우선 */
+  private doorOf(b: BuildingInst): { x: number; y: number } | null {
+    const p = this.planet;
+    const size = BUILDINGS[b.type].size;
+    const cands = this.core.planets.neighbors(p, b.x, b.y, size).filter((t) => this.walkable(p, t.x, t.y));
+    if (!cands.length) return null;
+    cands.sort((a, c) => c.x + c.y - (a.x + a.y));
+    const t = cands[Math.floor(Math.random() * Math.min(2, cands.length))];
+    return { x: t.x + 0.35 + Math.random() * 0.3, y: t.y + 0.35 + Math.random() * 0.3 };
+  }
+
+  /** 건물 안으로 들어감 */
+  private enterBuilding(v: SView, b: BuildingInst) {
+    v.anim = true;
+    v.goal = null;
+    const size = BUILDINGS[b.type].size;
+    const [cx, cy] = W(b.x + size / 2, b.y + size / 2);
+    const [x, y] = W(v.fx, v.fy);
+    this.fx.burst(x, y - 4, '#ffffff', 5, { speed: 18, up: 10 });
+    this.tweens.add({
+      targets: v.img,
+      x: x + (cx - x) * 0.4,
+      y: y + (cy - y) * 0.4 - 4,
+      scale: 0.35,
+      alpha: 0,
+      duration: 340,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        v.img.setVisible(false).setScale(1).setAlpha(1);
+        v.anim = false;
+        v.inside = true;
+        v.workT = 4 + Math.random() * 8;
+      },
+    });
+    this.tweens.add({ targets: v.shadow, alpha: 0, duration: 260, onComplete: () => v.shadow.setVisible(false) });
+  }
+
+  /** 건물 밖으로 나옴 (배치 해제·건물 철거) */
+  private exitBuilding(v: SView) {
+    this.tweens.killTweensOf(v.img);
+    this.tweens.killTweensOf(v.shadow);
+    v.inside = false;
+    v.anim = false;
+    if (!this.walkable(this.planet, Math.floor(v.fx), Math.floor(v.fy))) {
+      const pos = this.randomSpot({ x: v.fx, y: v.fy }, 2);
+      v.fx = pos.x;
+      v.fy = pos.y;
+    }
+    v.sx = v.tx = v.fx;
+    v.sy = v.ty = v.fy;
+    v.hop = -1;
+    v.prep = 0;
+    v.goal = null;
+    v.wait = 0.5 + Math.random();
+    v.img.setVisible(true).setAlpha(1).setScale(0.4);
+    v.shadow.setVisible(true).setAlpha(1);
+    this.placeSlime(v, 0, 0);
+    this.tweens.add({ targets: v.img, scale: 1, duration: 320, ease: 'Back.easeOut' });
+  }
+
+  /** 일하던 슬라임이 잠깐 문 앞에 나와 생산물을 보여 주고 다시 들어감 */
+  peekSlime(v: SView, b: BuildingInst, delay = 0) {
+    if (v.anim || !v.inside) return;
+    const d = this.doorOf(b);
+    if (!d) return;
+    v.anim = true;
+    v.fx = d.x;
+    v.fy = d.y;
+    this.placeSlime(v, 0, 0);
+    v.img.setVisible(true).setAlpha(0).setScale(0.45);
+    v.shadow.setVisible(true).setAlpha(0);
+    const out = BUILDINGS[b.type].produces;
+    this.tweens.add({ targets: v.img, alpha: 1, scale: 1, delay, duration: 240, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: v.shadow, alpha: 1, delay, duration: 240 });
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      delay: delay + 280,
+      duration: 380,
+      onStart: () => {
+        if (out && b.progress >= 1 && v.inside) {
+          const [x, y] = W(v.fx, v.fy);
+          this.fx.icon(x, y - 22, Object.keys(out)[0] as ResourceId);
+        }
+      },
+      onUpdate: (tw) => {
+        if (!v.inside || !v.anim) return; // 도중에 배치 해제됨
+        const t = tw.getValue() ?? 0;
+        this.placeSlime(v, Math.sin(t * Math.PI) * (this.core.state.settings.reduceMotion ? 1 : 5), t < 0.85 ? 3 : 0);
+      },
+      onComplete: () => {
+        if (!v.inside || !v.anim) return;
+        this.tweens.add({
+          targets: v.img,
+          alpha: 0,
+          scale: 0.45,
+          delay: 650,
+          duration: 260,
+          onComplete: () => {
+            v.img.setVisible(false).setScale(1).setAlpha(1);
+            v.anim = false;
+          },
+        });
+        this.tweens.add({ targets: v.shadow, alpha: 0, delay: 650, duration: 220, onComplete: () => v.shadow.setVisible(false) });
+      },
+    });
   }
 
   private walkable(p: PlanetState, x: number, y: number) {
@@ -572,7 +703,22 @@ export class PlanetScene extends Phaser.Scene {
       s, img, shadow, fx: pos.x, fy: pos.y, sx: pos.x, sy: pos.y, tx: pos.x, ty: pos.y,
       hop: -1, hopDur: 0.38, hopH: 5, prep: 0, land: 0, wait: Math.random() * 2, blink: 2 + Math.random() * 3,
       float: FLOATERS.has(SLIMES[s.species].shape), workT: 3 + Math.random() * 6, goal: null, key: `${s.species}:${s.evo}`, happy: 0,
+      inside: false, anim: false,
     };
+    const wb = burst ? undefined : this.workplace(v);
+    if (wb && wb.progress >= 1) {
+      const d = this.doorOf(wb);
+      if (d) {
+        v.fx = v.sx = v.tx = d.x;
+        v.fy = v.sy = v.ty = d.y;
+      }
+      v.inside = true;
+      v.workT = 2 + Math.random() * 10;
+      img.setVisible(false);
+      shadow.setVisible(false);
+      this.placeSlime(v, 0);
+      return v;
+    }
     this.placeSlime(v, 0);
     if (burst) {
       const [x, y] = W(v.fx, v.fy);
@@ -589,22 +735,36 @@ export class PlanetScene extends Phaser.Scene {
 
   private slimeGoal(v: SView): { x: number; y: number } {
     const p = this.planet;
-    if (v.s.building !== null) {
-      const b = p.buildings.find((o) => o.id === v.s.building);
-      if (b) {
-        const s = BUILDINGS[b.type].size;
-        const cands = this.core.planets.neighbors(p, b.x, b.y, s).filter((t) => this.walkable(p, t.x, t.y));
-        if (cands.length) {
-          const t = cands[Math.floor(Math.random() * cands.length)];
-          return { x: t.x + 0.25 + Math.random() * 0.5, y: t.y + 0.25 + Math.random() * 0.5 };
-        }
-        return this.randomSpot({ x: b.x + s / 2, y: b.y + s / 2 }, 2.5);
-      }
+    const b = this.workplace(v);
+    if (b) {
+      const d = this.doorOf(b);
+      if (d) return d;
+      const s = BUILDINGS[b.type].size;
+      return this.randomSpot({ x: b.x + s / 2, y: b.y + s / 2 }, 2.5);
     }
+    void p;
     return this.randomSpot({ x: v.fx, y: v.fy }, 3);
   }
 
   private updateSlime(v: SView, dt: number) {
+    const wb = this.workplace(v);
+    if (v.inside) {
+      if (!wb) this.exitBuilding(v);
+      else {
+        v.workT -= dt;
+        if (v.workT <= 0) {
+          v.workT = 9 + Math.random() * 12;
+          if (wb.progress >= 1) this.peekSlime(v, wb);
+        }
+        return;
+      }
+    }
+    if (v.anim) return;
+    // 배치된 건물 입구에 도착하면 안으로 들어감
+    if (wb && wb.progress >= 1 && v.goal && v.hop < 0 && v.prep <= 0 && v.land <= 0 && Math.hypot(v.goal.x - v.fx, v.goal.y - v.fy) < (v.float ? 0.15 : 0.45)) {
+      this.enterBuilding(v, wb);
+      return;
+    }
     const reduce = this.core.state.settings.reduceMotion;
     let frame = 0;
     let h = 0;
@@ -616,7 +776,7 @@ export class PlanetScene extends Phaser.Scene {
         v.wait -= dt;
         if (v.wait <= 0) {
           v.goal = this.slimeGoal(v);
-          v.wait = 1 + Math.random() * 3;
+          v.wait = wb ? 0.2 : 1 + Math.random() * 3;
         }
       } else {
         const dx = v.goal.x - v.fx;
@@ -651,8 +811,8 @@ export class PlanetScene extends Phaser.Scene {
       if (v.wait <= 0) {
         if (!v.goal || Math.hypot(v.goal.x - v.fx, v.goal.y - v.fy) < 0.2) {
           v.goal = this.slimeGoal(v);
-          v.wait = v.s.building !== null ? 1.5 + Math.random() * 3 : 0.8 + Math.random() * 3.5;
-          if (Math.hypot(v.goal.x - v.fx, v.goal.y - v.fy) < 0.2) v.goal = null;
+          v.wait = v.s.building !== null ? 0.2 + Math.random() * 0.4 : 0.8 + Math.random() * 3.5;
+          if (!wb && Math.hypot(v.goal.x - v.fx, v.goal.y - v.fy) < 0.2) v.goal = null;
         } else {
           const dx = v.goal.x - v.fx;
           const dy = v.goal.y - v.fy;
@@ -677,26 +837,6 @@ export class PlanetScene extends Phaser.Scene {
       }
       if (v.blink < 0.12) frame = 4;
       if (v.blink < 0) v.blink = 2 + Math.random() * 4;
-    }
-    // 일하는 슬라임 — 생산 표시
-    if (v.s.building !== null) {
-      v.workT -= dt;
-      if (v.workT <= 0) {
-        v.workT = 6 + Math.random() * 6;
-        const b = this.planet.buildings.find((o) => o.id === v.s.building);
-        const out = b && BUILDINGS[b.type].produces;
-        if (out && b.progress >= 1) {
-          const r = Object.keys(out)[0] as ResourceId;
-          const [x, y] = W(v.fx, v.fy);
-          this.fx.icon(x, y - 22, r);
-          if (v.hop < 0 && !v.float && v.prep <= 0) {
-            v.sx = v.tx = v.fx;
-            v.sy = v.ty = v.fy;
-            v.prep = 0.06;
-            v.hopH = 3;
-          }
-        }
-      }
     }
     if (v.happy > 0 && !v.float) frame = 4;
     this.placeSlime(v, h, frame);
@@ -1007,6 +1147,25 @@ export class PlanetScene extends Phaser.Scene {
     this.targetZoom = Phaser.Math.Clamp(this.targetZoom, 1, 6);
   }
 
+  /** 미니맵용: 화면 네 모서리를 타일 좌표(소수)로 */
+  viewCorners(): [number, number][] {
+    const w = this.scale.width;
+    const h = this.scale.height;
+    return ([[0, 0], [w, 0], [w, h], [0, h]] as const).map(([px, py]) => {
+      const [wx, wy] = this.toWorld(px, py);
+      const u = wx / 16;
+      const v = wy / 8;
+      return [(u + v) / 2, (v - u) / 2] as [number, number];
+    });
+  }
+
+  /** 미니맵용: 밖에 나와 있는 슬라임 위치와 색 */
+  slimeDots(): { x: number; y: number; c: string }[] {
+    const out: { x: number; y: number; c: string }[] = [];
+    for (const v of this.slimes.values()) if (!v.inside && v.img.visible) out.push({ x: v.fx, y: v.fy, c: SLIMES[v.s.species].colors[0] });
+    return out;
+  }
+
   /** 화면 좌표 → 월드 좌표 */
   private toWorld(px: number, py: number): [number, number] {
     const h = this.scale.height;
@@ -1144,7 +1303,7 @@ export class PlanetScene extends Phaser.Scene {
       return;
     }
     // 2) 내 슬라임
-    const sl = [...this.slimes.values()].sort((a, b) => b.img.depth - a.img.depth).find((v) => this.hitImage(v.img, wx, wy, 2));
+    const sl = [...this.slimes.values()].sort((a, b) => b.img.depth - a.img.depth).find((v) => v.img.visible && !v.inside && this.hitImage(v.img, wx, wy, 2));
     if (sl) {
       sl.happy = 0.8;
       if (!sl.float && sl.hop < 0) {

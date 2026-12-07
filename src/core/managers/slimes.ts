@@ -2,9 +2,10 @@ import type { GameCore } from '../game';
 import type { PlanetState, SlimeInst } from '../state';
 import { SLIMES, SLIME_NAMES, FUSIONS, LEVEL_CAP, RARITY_POWER, RARITY_NAMES, xpForLevel, type SlimeId, SLIME_ORDER } from '../../data/slimes';
 import { BIOMES } from '../../data/planets';
-import type { ResMap, ResourceId } from '../../data/resources';
+import { RESOURCES, type ResMap, type ResourceId } from '../../data/resources';
 import { pickWeighted } from '../rng';
-import { slimeContribution } from './resources';
+import { slimeContribution, WORKING_PASSIVE } from './resources';
+import { maxAssignment } from '../assign';
 
 export class SlimeManager {
   constructor(private core: GameCore) {}
@@ -173,6 +174,77 @@ export class SlimeManager {
       this.core.sfx('assign');
     }
     return placed;
+  }
+
+  /** 자원 1단위의 가치 — 등급이 높을수록 귀하고, 가득 찬 자원은 낮게, 줄어드는 자원은 높게 */
+  resourceWeights(): Record<ResourceId, number> {
+    const res = this.core.res;
+    const w = {} as Record<ResourceId, number>;
+    for (const r of Object.keys(RESOURCES) as ResourceId[]) {
+      let v = [1, 4, 25][RESOURCES[r].tier] ?? 1;
+      const cap = res.cap(r);
+      if (cap > 0 && this.core.state.resources[r] >= cap * 0.98 && res.rates[r] >= 0) v *= 0.15;
+      else if (res.rates[r] < 0) v *= 1.6;
+      w[r] = v;
+    }
+    return w;
+  }
+
+  /**
+   * 최적 배치 — 행성의 모든 슬라임을 생산 가치 합이 가장 크도록 다시 배치합니다.
+   * 슬라임 i를 건물 j에 넣은 가치 = 기여도(i, j의 성향) × 건물 j의 기여도 1당 생산 가치 − 슬라임 i의 자체 생산 손실.
+   * 건물 자리 수만큼 열을 만들고, "배치 안 함" 열을 더해 헝가리안 알고리즘으로 최댓값을 구합니다.
+   */
+  optimize(p: PlanetState): { changed: number; assigned: number; before: number; after: number } {
+    const res = this.core.res;
+    const slimes = this.on(p);
+    const weights = this.resourceWeights();
+    const worth = (m: ResMap) => Object.entries(m).reduce((a, [k, v]) => a + (v as number) * weights[k as ResourceId], 0);
+    const slimeMult = 1 + this.core.mods.slimeBonus + this.shrineBonus(p);
+    const plan = res.getPlan();
+    // 건물별 기여도 1당 가치
+    const targets: { id: number; aff: string; unit: number; slots: number }[] = [];
+    for (const b of p.buildings) {
+      if (b.progress < 1) continue;
+      const slots = this.core.buildings.slots(b);
+      if (slots <= 0) continue;
+      const def = this.core.buildings.def(b);
+      const { out, parts } = res.buildingRates(p, b);
+      const local = 1 + parts.adj + parts.slime + parts.aura;
+      const eff = plan.find((e) => e.kind === 'building' && e.id === b.id)?.eff ?? 1;
+      const unit = (worth(out) / Math.max(0.01, local)) * slimeMult * Math.max(0.25, eff);
+      if (unit > 0) targets.push({ id: b.id, aff: def.affinity, unit, slots });
+    }
+    // 건물에서 일하면 자체 생산이 일부 줄어듦
+    const loss = slimes.map((s) => worth(res.slimeRates(p, { ...s, building: null })) * (1 - WORKING_PASSIVE));
+    const cols: number[] = [];
+    for (let t = 0; t < targets.length; t++) for (let k = 0; k < targets[t].slots; k++) cols.push(t);
+    const value = slimes.map((s, i) => {
+      const row = cols.map((t) => slimeContribution(s, targets[t].aff) * targets[t].unit - loss[i]);
+      for (let k = 0; k < slimes.length; k++) row.push(0); // 배치 안 함
+      return row;
+    });
+    const valueOf = (s: SlimeInst, i: number, bid: number | null) => {
+      const t = targets.find((x) => x.id === bid);
+      return t ? slimeContribution(s, t.aff) * t.unit - loss[i] : 0;
+    };
+    const before = slimes.reduce((a, s, i) => a + valueOf(s, i, s.building), 0);
+    const pick = maxAssignment(value);
+    const next = slimes.map((_, i) => (pick[i] >= 0 && pick[i] < cols.length && value[i][pick[i]] > 1e-9 ? targets[cols[pick[i]]].id : null));
+    const after = slimes.reduce((a, s, i) => a + valueOf(s, i, next[i]), 0);
+    // 개선이 없으면 그대로 둠 (불필요한 이동 방지)
+    if (after <= before + 1e-9) return { changed: 0, assigned: slimes.filter((s) => s.building != null).length, before, after: before };
+    let changed = 0;
+    for (const b of p.buildings) b.slimes = [];
+    slimes.forEach((s, i) => {
+      if (s.building !== next[i]) changed++;
+      s.building = next[i];
+      if (next[i] != null) p.buildings.find((b) => b.id === next[i])!.slimes.push(s.id);
+    });
+    this.core.markDirty();
+    this.core.events.emit('slimes');
+    this.core.sfx('assign');
+    return { changed, assigned: next.filter((x) => x != null).length, before, after };
   }
 
   // ───────── 성장 ─────────

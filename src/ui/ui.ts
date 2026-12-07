@@ -1,3 +1,4 @@
+import { Minimap } from './minimap';
 import type { App } from '../app';
 import type { GameCore } from '../core/game';
 import type { ToastMsg } from '../core/events';
@@ -31,6 +32,7 @@ export class UI {
   info!: InfoCard;
   private resEls = new Map<ResourceId, { el: HTMLElement; v: HTMLElement; r: HTMLElement; bar: HTMLElement }>();
   private modalQ: ModalSpec[] = [];
+  minimap!: Minimap;
   private modalCur: ModalSpec | null = null;
   private lastObjective = '';
   private pointerDown = false;
@@ -75,6 +77,8 @@ export class UI {
     this.buildDock();
     this.panels = new Panels(this, $('#panel'));
     this.info = new InfoCard(this, $('#info'));
+    this.minimap = new Minimap(this.app);
+    this.minimap.mount($('#hudRight'));
 
     ui.addEventListener('click', (e) => this.onClick(e));
     ui.addEventListener('input', (e) => this.onInput(e));
@@ -632,6 +636,24 @@ export class UI {
   zoomHandler: ((f: number) => void) | null = null;
   private zoom(f: number) {
     this.zoomHandler?.(f);
+  }
+
+  /** 현재 행성의 슬라임 최적 배치 + 결과 안내 */
+  optimizeSlimes() {
+    const core = this.core;
+    const p = core.planets.active;
+    if (!core.slimes.on(p).length) {
+      core.toast({ text: '이 행성에는 슬라임이 없어요', kind: 'info' });
+      return;
+    }
+    const r = core.slimes.optimize(p);
+    if (!r.changed) {
+      core.toast({ text: '이미 최적 배치예요', kind: 'info', icon: 'star' });
+      return;
+    }
+    const gain = r.before > 0.001 ? ` · 작업 효율 +${Math.round(((r.after - r.before) / r.before) * 100)}%` : '';
+    core.toast({ text: `최적 배치 완료! ${r.changed}마리 이동, ${r.assigned}마리 근무 중${gain}`, kind: 'good', icon: 'star' });
+    this.refresh();
   }
 
   // ───────────────────────── 디버그 ─────────────────────────

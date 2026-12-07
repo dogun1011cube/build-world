@@ -10,7 +10,7 @@ import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime } from '../data/resour
 import { SaveManager } from '../core/save';
 import { accountError } from '../cloud/account';
 import { esc, ic, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
-import { slimeContribution } from '../core/managers/resources';
+import { slimeContribution, WORKING_PASSIVE } from '../core/managers/resources';
 import type { MegaId } from '../data/research';
 
 export type PanelId = 'build' | 'slimes' | 'research' | 'civ' | 'explore' | 'achievements' | 'settings';
@@ -240,7 +240,8 @@ export class Panels {
     const shrine = core.slimes.shrineBonus(p);
     let html = `<div class="card"><div class="kv"><span>${esc(p.name)}의 슬라임</span><span>${mine.length} / ${cap}</span></div>${bar(mine.length / Math.max(1, cap))}
       <div class="ds" style="margin-top:6px">시너지 — 다양성 ${species}종 <b style="color:var(--green)">${div ? pct(div) : '없음'}</b> <span class="meta">(3·5·8종에서 +5·10·20% 행성 전체 생산)</span>${fams.length ? `<br>가족 보너스: ${fams.map((f) => SLIMES[f].name).join(', ')} 대기 생산 ×1.5` : '<br>같은 종 3마리 이상이면 가족 보너스 (대기 생산 ×1.5)'}${shrine ? `<br>슬라임 사당: 작업 보너스 ${pct(shrine)}` : ''}</div>
-      <div class="btnrow">${core.mods.features.has('autoAssign') ? '<button class="btn small primary" data-a="autoassign">자동 배치</button>' : ''}<button class="btn small" data-a="tab" data-v="slimes:hatch">${ic('egg')} 부화하기</button></div></div>`;
+      <div class="btnrow"><button class="btn small primary" data-a="optimize" title="모든 슬라임을 생산 가치가 가장 커지도록 다시 배치해요">${ic('star')} 최적 배치</button><button class="btn small" data-a="tab" data-v="slimes:hatch">${ic('egg')} 부화하기</button></div>
+      <div class="ds meta">${core.mods.features.has('autoAssign') ? '자동화 연구 완료 — 쉬는 슬라임이 빈자리에 자동 배치돼요.' : '최적 배치는 성향·레벨·건물 생산량·부족한 자원을 따져 계산해요.'}</div></div>`;
     const sel = this.selSlime !== null ? core.slimes.get(this.selSlime) : undefined;
     if (sel && sel.planet === p.id) html += this.slimeDetail(sel);
     if (!mine.length) return html + '<div class="empty">이 행성에는 아직 슬라임이 없어요.<br>야생 슬라임을 찾거나 부화장에서 부화시키세요.</div>';
@@ -283,7 +284,7 @@ export class Panels {
           <div style="margin:3px 0">${rarityStars(d.rarity)} <span class="tag" style="color:${RARITY_COLORS[d.rarity]}">${RARITY_NAMES[d.rarity]}</span><span class="tag c">${AFFINITY_NAMES[d.affinity]}${d.secondary ? '·' + AFFINITY_NAMES[d.secondary] : ''}</span></div>
           <div class="ds">성격: ${esc(d.personality)}</div>
           <div class="kv"><span>레벨</span><span>${s.level} / ${cap}</span></div>${bar(xpPct, 'gold')}
-          <div class="ds" style="margin-top:4px">대기 생산 ${rateHTML(passive, 'prod')}${job ? ' <span class="meta">(작업 중 35%)</span>' : ''}</div>
+          <div class="ds" style="margin-top:4px">대기 생산 ${rateHTML(passive, 'prod')}${job ? ` <span class="meta">(작업 중 ${Math.round(WORKING_PASSIVE * 100)}%)</span>` : ''}</div>
           <div class="ds">작업: <b style="color:var(--ink)">${job ? esc(BUILDINGS[job.type].name) + ` (${pct(slimeContribution(s, BUILDINGS[job.type].affinity))})` : '대기 중'}</b></div>
         </div>
       </div>
@@ -769,6 +770,9 @@ export class Panels {
         core.toast({ text: n ? `${n}마리를 알맞은 건물에 배치했어요` : '배치할 슬라임이나 빈자리가 없어요', kind: n ? 'good' : 'info' });
         break;
       }
+      case 'optimize':
+        this.ui.optimizeSlimes();
+        break;
       case 'transfer':
         this.render(false);
         return;

@@ -155,6 +155,8 @@ export class GameCore {
     }
   }
 
+  private lastAutoAssign = 0;
+
   step(dt: number, quiet = false) {
     const st = this.state;
     st.time += dt;
@@ -180,6 +182,11 @@ export class GameCore {
     if (this.slow >= 1) {
       this.slow = 0;
       this.achievements.check(quiet);
+      // 자동화 연구: 쉬는 슬라임을 빈자리에 자동 배치 (10초마다)
+      if (this.mods.features.has('autoAssign') && st.time - this.lastAutoAssign >= 10) {
+        this.lastAutoAssign = st.time;
+        for (const p of st.planets) this.slimes.autoAssign(p);
+      }
       if (!quiet && this.canAdvance() && this.stageReadyNotified !== st.stage) {
         this.stageReadyNotified = st.stage;
         const next = STAGES[st.stage];
