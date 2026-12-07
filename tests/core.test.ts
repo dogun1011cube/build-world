@@ -1,0 +1,203 @@
+import { describe, expect, it, beforeAll } from 'vitest';
+import { GameCore } from '../src/core/game';
+import { SaveManager } from '../src/core/save';
+import { BUILDINGS, type BuildingId } from '../src/data/buildings';
+import { TECHS } from '../src/data/research';
+import { GRID } from '../src/core/managers/planet';
+import { STAGES } from '../src/data/planets';
+
+beforeAll(() => {
+  const store = new Map<string, string>();
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  (globalThis as any).performance ??= { now: () => Date.now() };
+});
+
+function findSpot(core: GameCore, type: BuildingId): { x: number; y: number } | null {
+  const p = core.planets.active;
+  const def = BUILDINGS[type];
+  let best: { x: number; y: number; v: number } | null = null;
+  for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < GRID; x++) {
+      if (core.buildings.canPlace(def, p, x, y)) continue;
+      const v = core.buildings.adjacency(p, def, x, y).total - Math.hypot(x - 11, y - 11) * 0.01;
+      if (!best || v > best.v) best = { x, y, v };
+    }
+  }
+  return best;
+}
+
+/** 단순한 탐욕 봇 — 핵심 루프가 끝까지 진행 가능한지 검증 */
+function botTick(core: GameCore) {
+  const st = core.state;
+  const p = core.planets.active;
+  // 진화
+  if (core.canAdvance()) core.advanceStage();
+  // 연구
+  for (const t of TECHS) if (core.research.status(t) === 'available' && core.res.canAfford(t.cost)) core.research.research(t.id);
+  // 야생 슬라임
+  if (st.wild) core.slimes.befriendWild();
+  // 부화
+  if (core.buildings.hasFeature('nursery', p) && core.slimes.hasRoom(p) && core.res.canAfford(core.slimes.hatchCost(p))) core.slimes.hatch(p);
+  // 배치
+  core.slimes.autoAssign(p);
+  for (const s of core.slimes.on(p)) if (s.building == null) {
+    const b = p.buildings.find((b) => b.progress >= 1 && b.slimes.length < core.buildings.slots(b));
+    if (b) core.slimes.assign(s.id, b.id);
+  }
+  // 건설 우선순위
+  const wants: BuildingId[] = [];
+  const cnt = (id: BuildingId) => p.buildings.filter((b) => b.type === id).length;
+  if (!core.slimes.hasRoom(p)) wants.push(st.stage >= 4 && core.mods.buildings.has('biodome') ? 'biodome' : st.stage >= 3 ? 'condo' : 'nest');
+  const { prod, cons } = core.res.theoreticalRates();
+  const energyShort = core.res.satisfaction.energy < 1 || prod.energy < cons.energy * 1.2 + 0.3;
+  if (energyShort) {
+    const opts: BuildingId[] = ['fusionReactor', 'geothermal', 'windTurbine'];
+    const pick = opts.find((o) => !core.buildings.lockReason(BUILDINGS[o], p));
+    if (pick) wants.push(pick);
+  }
+  const caps: Partial<Record<BuildingId, number>> = { forager: 4, miningPit: 6, researchHut: 6, greenhouse: 4, storehouse: 4, warehouse: 6, factory: 6, miningFacility: 4, researchComplex: 6, circuitFab: 5, refinery: 4, transitHub: 3, quantumLab: 6, exoticCollector: 4, nest: 4, condo: 6 };
+  const order: BuildingId[] = ['nursery', 'spaceport', 'tradeTerminal', 'arcology', 'observatory', 'commsArray', 'orbitalElevator', 'researchHut', 'researchComplex', 'quantumLab', 'factory', 'circuitFab', 'refinery', 'miningFacility', 'miningPit', 'greenhouse', 'forager', 'storehouse', 'warehouse', 'transitHub', 'exoticCollector'];
+  wants.push(...order.filter((o) => cnt(o) < (caps[o] ?? 99)));
+  for (const w of wants) {
+    const def = BUILDINGS[w];
+    if (core.buildings.lockReason(def, p)) continue;
+    const cost = core.buildings.cost(def, p);
+    if (core.res.exceedsCap(cost)) {
+      const store = st.stage >= 3 ? 'warehouse' : 'storehouse';
+      const sc = core.buildings.cost(BUILDINGS[store], p);
+      if (!core.buildings.lockReason(BUILDINGS[store], p) && core.res.canAfford(sc)) {
+        const spot = findSpot(core, store);
+        if (spot) core.buildings.place(store, spot.x, spot.y);
+      }
+      continue;
+    }
+    if (!core.res.canAfford(cost)) {
+      if (w === wants[0] && (energyShort || w === 'spaceport' || w === 'nursery')) break; // 우선순위 건물을 위해 저축
+      continue;
+    }
+    const spot = findSpot(core, w);
+    if (spot) core.buildings.place(w, spot.x, spot.y);
+    break;
+  }
+  // 식민지에도 기본 건설
+  for (const cp of st.planets.slice(1)) {
+    const needs: BuildingId[] = ['tradeTerminal', 'windTurbine', 'miningPit', 'researchHut', 'nest', 'greenhouse', 'factory'];
+    for (const w of needs) {
+      const def = BUILDINGS[w];
+      if (core.buildings.lockReason(def, cp)) continue;
+      if (cp.buildings.filter((b) => b.type === w).length >= (w === 'tradeTerminal' ? 1 : 3)) continue;
+      const cost = core.buildings.cost(def, cp);
+      if (!core.res.canAfford(cost)) continue;
+      const prev = st.activePlanet;
+      st.activePlanet = cp.id;
+      const spot = findSpot(core, w);
+      if (spot) core.buildings.place(w, spot.x, spot.y);
+      st.activePlanet = prev;
+      break;
+    }
+  }
+  // 항로·정거장·특화·거대구조물
+  if (core.mods.features.has('routes')) {
+    const owned = st.nodes.filter((n) => n.planetId || n.station);
+    for (const a of owned) for (const b of owned) if (a.id < b.id && !core.galaxy.canRoute(a.id, b.id)) core.galaxy.addRoute(a.id, b.id);
+  }
+  if (core.mods.features.has('stations') && core.galaxy.stationCount() < 3) {
+    for (const n of st.nodes) {
+      for (const k of ['mining', 'research', 'relay'] as const) if (!core.galaxy.canBuildStation(n, k) && core.res.canAfford({ alloy: 2000, circuits: 300, crystal: 150 })) core.galaxy.buildStation(n.id, k);
+    }
+  }
+  if (core.mods.features.has('megastructures')) for (const m of ['dysonRing', 'orbitalMegacity', 'stellarGate', 'nexusCore'] as const) if (!core.galaxy.canStartMega(m)) core.galaxy.startMega(m);
+  // 업그레이드 (여유 있을 때)
+  for (const b of p.buildings) {
+    const def = BUILDINGS[b.type];
+    if (b.level < def.maxLevel && def.produces && core.res.canAfford(core.buildings.upgradeCost(b))) {
+      const c = core.buildings.upgradeCost(b);
+      if (Object.entries(c).every(([k, v]) => core.res.get(k as any) > (v as number) * 2)) core.buildings.upgrade(b.id);
+    }
+  }
+  // 우주
+  if (core.buildings.hasFeature('spaceport')) {
+    const spb = core.buildings.hasFeature('spaceport')!;
+    if (st.ships.length >= core.exploration.hangarCap() && core.res.canAfford(core.buildings.upgradeCost(spb))) core.buildings.upgrade(spb.id);
+    if (st.ships.filter((s) => s.type === 'scout').length < 2) core.exploration.buildShip('scout');
+    if (core.mods.ships.has('colony') && !st.ships.some((s) => s.type === 'colony') && st.planets.length < 5) core.exploration.buildShip('colony');
+    if (core.mods.ships.has('freighter') && core.exploration.idleShips('freighter').length < 1) core.exploration.buildShip('freighter');
+    for (const n of st.nodes) {
+      if (n.kind === 'home') continue;
+      if (!n.explored && !core.exploration.canLaunch(n, 'explore')) core.exploration.launch(n.id, 'explore');
+      if (n.explored && n.kind === 'planet' && !n.planetId && !core.exploration.canLaunch(n, 'colonize')) core.exploration.launch(n.id, 'colonize');
+    }
+  }
+}
+
+describe('core', () => {
+  it('starts with one jelly slime and a home planet', () => {
+    const core = new GameCore(GameCore.newState(42));
+    expect(core.state.slimes.length).toBe(1);
+    expect(core.state.planets[0].biome).toBe('verdant');
+    expect(core.state.nodes.length).toBeGreaterThan(30);
+    expect(core.planets.landCount(core.planets.home())).toBeGreaterThan(40);
+  });
+
+  it('builds, produces, and saves/loads', () => {
+    const core = new GameCore(GameCore.newState(7));
+    const spot = findSpot(core, 'forager')!;
+    const b = core.buildings.place('forager', spot.x, spot.y);
+    expect(b).not.toBeNull();
+    for (let i = 0; i < 50; i++) core.step(0.2);
+    expect(b!.progress).toBe(1);
+    const bio0 = core.res.get('bio');
+    for (let i = 0; i < 100; i++) core.step(0.2);
+    expect(core.res.get('bio')).toBeGreaterThan(bio0);
+    core.save();
+    const loaded = SaveManager.load()!;
+    expect(loaded).not.toBeNull();
+    expect(loaded.planets[0].buildings.length).toBe(1);
+    const core2 = new GameCore(loaded);
+    expect(core2.state.slimes.length).toBe(1);
+  });
+
+  it('rejects corrupted saves gracefully', () => {
+    expect(SaveManager.parse('{"format":"buildworld","v":1,"state":{"planets":[]}}')).toBeNull();
+    const st = SaveManager.validate({ planets: [{ id: 'home', biome: 'verdant', buildings: [{ id: 1, type: 'nope' }] }], resources: { minerals: 'x', bio: -5 } })!;
+    expect(st.resources.minerals).toBe(0);
+    expect(st.resources.bio).toBe(0);
+    expect(st.planets[0].buildings.length).toBe(0);
+  });
+
+  it('a greedy bot can progress through civilization stages', () => {
+    const core = new GameCore(GameCore.newState(1234));
+    const stageTimes: Record<number, number> = {};
+    let t = 0;
+    const tTick = 2;
+    const limit = 10 * 3600;
+    while (t < limit && !core.galaxy.megaDone('nexusCore')) {
+      // 사람 플레이어처럼 초반엔 직접 채집
+      if (core.state.stage <= 2) {
+        const p = core.planets.active;
+        const tiles = core.planets.tiles(p).filter((x) => x.d <= p.radius && core.gatherYield(x, p));
+        for (let i = 0; i < 3 && tiles.length; i++) {
+          const tt = tiles[i % tiles.length];
+          (core as any).gatherCooldown.clear();
+          core.gather(tt.x, tt.y);
+        }
+      }
+      botTick(core);
+      for (let i = 0; i < tTick / 0.2; i++) core.step(0.2, true);
+      core.slimes.stepWild(0);
+      t += tTick;
+      if (!stageTimes[core.state.stage]) stageTimes[core.state.stage] = t;
+      for (const m of core.state.megas) if (m.done && !stageTimes[m.id as any]) (stageTimes as any)[m.id] = t;
+    }
+    const mins = Object.fromEntries(Object.entries(stageTimes).map(([k, v]) => [k, Math.round(v / 60)]));
+    console.log('stage reached at (min):', mins, 'megas', JSON.stringify(core.state.megas), 'routes', core.state.routes.length, 'stations', core.galaxy.stationCount(), 'final stage', core.state.stage, 'buildings', core.buildings.totalCount(), 'slimes', core.state.slimes.length, 'planets', core.state.planets.length);
+    const counts: Record<string, number> = {}; for (const pl of core.state.planets) for (const b of pl.buildings) counts[b.type] = (counts[b.type] ?? 0) + 1; console.log('counts', JSON.stringify(counts), 'techs', core.state.techs.join(','), 'species', core.state.discovered.join(','), 'rates', JSON.stringify(core.res.rates), 'caps', JSON.stringify(core.res.caps()));
+    console.log('resources', Object.fromEntries(Object.entries(core.state.resources).map(([k, v]) => [k, Math.round(v)])));
+    expect(core.state.stage).toBe(STAGES.length);
+    expect(core.galaxy.megaDone('nexusCore')).toBe(true);
+  }, 120000);
+});

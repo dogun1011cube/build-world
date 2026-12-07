@@ -1,0 +1,167 @@
+import { SAVE_VERSION, defaultSettings, emptyResources, type GameState } from './state';
+import { RESOURCE_ORDER } from '../data/resources';
+import { BUILDINGS } from '../data/buildings';
+import { SLIMES } from '../data/slimes';
+import { BIOMES, STAGES } from '../data/planets';
+import { TECH_MAP } from '../data/research';
+
+export const SAVE_KEY = 'buildworld.save';
+const BACKUP_KEY = 'buildworld.save.backup';
+
+const num = (v: unknown, def: number, min = -Infinity, max = Infinity) => {
+  const n = typeof v === 'number' && isFinite(v) ? v : def;
+  return Math.min(max, Math.max(min, n));
+};
+const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+export class SaveManager {
+  static serialize(state: GameState): string {
+    return JSON.stringify({ format: 'buildworld', v: SAVE_VERSION, t: Date.now(), state });
+  }
+
+  static save(state: GameState): boolean {
+    try {
+      state.lastSaved = Date.now();
+      const json = SaveManager.serialize(state);
+      const prev = localStorage.getItem(SAVE_KEY);
+      if (prev) localStorage.setItem(BACKUP_KEY, prev);
+      localStorage.setItem(SAVE_KEY, json);
+      return true;
+    } catch (e) {
+      console.warn('저장 실패', e);
+      return false;
+    }
+  }
+
+  static load(): GameState | null {
+    for (const key of [SAVE_KEY, BACKUP_KEY]) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const st = SaveManager.parse(raw);
+        if (st) return st;
+      } catch (e) {
+        console.warn('세이브 손상 —', key, e);
+      }
+    }
+    return null;
+  }
+
+  static parse(raw: string): GameState | null {
+    const obj = JSON.parse(raw);
+    if (!obj || obj.format !== 'buildworld' || typeof obj.state !== 'object') return null;
+    return SaveManager.validate(SaveManager.migrate(obj.state, num(obj.v, 0)));
+  }
+
+  /** 이전 버전 세이브를 현재 형식으로 변환 */
+  static migrate(state: any, version: number): any {
+    // v1이 첫 공개 형식 — 이후 버전이 생기면 여기에 단계별 변환을 추가합니다.
+    if (version < 1) state.version = 1;
+    return state;
+  }
+
+  /** 필드 검증 및 기본값 보정 — 손상된 값은 안전하게 복구 */
+  static validate(s: any): GameState | null {
+    if (!s || typeof s !== 'object') return null;
+    const planets = arr<any>(s.planets).filter((p) => p && typeof p.id === 'string' && BIOMES[p.biome as keyof typeof BIOMES]);
+    if (!planets.length) return null;
+    const resources = emptyResources();
+    for (const r of RESOURCE_ORDER) resources[r] = num(s.resources?.[r], 0, 0, 1e15);
+    const buildingIds = new Set<number>();
+    for (const p of planets) {
+      p.name = typeof p.name === 'string' ? p.name : '이름 없는 행성';
+      p.seed = num(p.seed, 1) | 0;
+      p.maxRadius = num(p.maxRadius, 9.2, 3, 12);
+      p.radius = num(p.radius, 4.3, 2, p.maxRadius);
+      p.cleared = arr<number>(p.cleared).filter((n) => typeof n === 'number');
+      p.spec = typeof p.spec === 'string' ? p.spec : null;
+      p.founded = num(p.founded, 0);
+      p.terraform = num(p.terraform, 0, 0, 10);
+      p.nodeId = typeof p.nodeId === 'string' ? p.nodeId : 'home';
+      p.buildings = arr<any>(p.buildings).filter((b) => b && BUILDINGS[b.type as keyof typeof BUILDINGS] && typeof b.id === 'number');
+      for (const b of p.buildings) {
+        b.x = num(b.x, 0, 0, 30) | 0;
+        b.y = num(b.y, 0, 0, 30) | 0;
+        b.level = num(b.level, 1, 1, BUILDINGS[b.type as keyof typeof BUILDINGS].maxLevel) | 0;
+        b.progress = num(b.progress, 1, 0, 1);
+        b.slimes = arr<number>(b.slimes).filter((n) => typeof n === 'number');
+        buildingIds.add(b.id);
+      }
+    }
+    const planetIds = new Set(planets.map((p) => p.id));
+    const slimes = arr<any>(s.slimes).filter((x) => x && SLIMES[x.species as keyof typeof SLIMES] && typeof x.id === 'number' && planetIds.has(x.planet));
+    for (const x of slimes) {
+      x.name = typeof x.name === 'string' ? x.name : '슬라임';
+      x.level = num(x.level, 1, 1, 15) | 0;
+      x.xp = num(x.xp, 0, 0);
+      x.evo = num(x.evo, 0, 0, 2) | 0;
+      x.building = typeof x.building === 'number' && buildingIds.has(x.building) ? x.building : null;
+      x.born = num(x.born, 0);
+    }
+    // 건물-슬라임 배치 일관성 복구
+    const slimeIds = new Set(slimes.map((x: any) => x.id));
+    for (const p of planets) for (const b of p.buildings) b.slimes = b.slimes.filter((id: number) => slimeIds.has(id) && slimes.find((x: any) => x.id === id)?.building === b.id);
+    for (const x of slimes) {
+      if (x.building == null) continue;
+      const owner = planets.flatMap((p) => p.buildings).find((b: any) => b.id === x.building);
+      if (!owner || !owner.slimes.includes(x.id)) x.building = null;
+    }
+    const st: GameState = {
+      version: 1,
+      seed: num(s.seed, 12345) | 0,
+      created: num(s.created, Date.now()),
+      lastSaved: num(s.lastSaved, Date.now()),
+      time: num(s.time, 0, 0),
+      resources,
+      stage: num(s.stage, 1, 1, STAGES.length) | 0,
+      techs: arr<string>(s.techs).filter((t) => TECH_MAP[t]),
+      blueprints: arr<any>(s.blueprints).filter((b) => BUILDINGS[b as keyof typeof BUILDINGS]),
+      artifacts: arr<string>(s.artifacts).filter((a) => typeof a === 'string'),
+      planets,
+      activePlanet: planetIds.has(s.activePlanet) ? s.activePlanet : planets[0].id,
+      slimes,
+      nextId: num(s.nextId, 1000, 1),
+      discovered: arr<any>(s.discovered).filter((d) => SLIMES[d as keyof typeof SLIMES]),
+      nodes: arr<any>(s.nodes).filter((n) => n && typeof n.id === 'string' && typeof n.x === 'number'),
+      ships: arr<any>(s.ships).filter((x) => x && typeof x.id === 'number'),
+      expeditions: arr<any>(s.expeditions).filter((e) => e && typeof e.id === 'number'),
+      routes: arr<any>(s.routes).filter((r) => r && typeof r.a === 'string'),
+      megas: arr<any>(s.megas).filter((m) => m && typeof m.id === 'string'),
+      achievements: arr<string>(s.achievements).filter((a) => typeof a === 'string'),
+      stats: typeof s.stats === 'object' && s.stats ? s.stats : {},
+      wildNext: num(s.wildNext, 15),
+      wild: null,
+      settings: { ...defaultSettings(), ...(typeof s.settings === 'object' ? s.settings : {}) },
+      seenHints: arr<string>(s.seenHints),
+      history: arr<any>(s.history),
+    };
+    // nextId가 기존 id보다 커야 함
+    const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id));
+    st.nextId = Math.max(st.nextId, maxId + 1);
+    for (const d of slimes.map((x: any) => x.species)) if (!st.discovered.includes(d)) st.discovered.push(d);
+    // 탐사 중인 우주선 상태 정합성
+    const expShips = new Set(st.expeditions.map((e) => e.ship));
+    const routeShips = new Set(st.routes.map((r) => r.ship));
+    for (const sh of st.ships) sh.status = expShips.has(sh.id) ? 'expedition' : routeShips.has(sh.id) ? 'route' : 'idle';
+    return st;
+  }
+
+  static exportString(state: GameState): string {
+    const json = SaveManager.serialize(state);
+    return btoa(unescape(encodeURIComponent(json)));
+  }
+
+  static importString(text: string): GameState | null {
+    try {
+      const json = decodeURIComponent(escape(atob(text.trim())));
+      return SaveManager.parse(json);
+    } catch {
+      return null;
+    }
+  }
+
+  static clear() {
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(BACKUP_KEY);
+  }
+}

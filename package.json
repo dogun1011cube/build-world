@@ -1,0 +1,23 @@
+{
+  "name": "build-world",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Build World — From One Slime to a Galaxy. 행성 건설 & 문명 진화 시뮬레이션",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "galmuri": "^2.40.3",
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
