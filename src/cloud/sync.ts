@@ -3,13 +3,15 @@ import { SaveManager } from '../core/save';
 import type { UI } from '../ui/ui';
 import { Account, accountError, type AccountUser } from './account';
 
-const AUTO_EVERY = 120_000;
+const AUTO_EVERY = 30_000;
+const RETRY_EVERY = 10_000;
 
 /** 로그인한 사용자의 진행을 클라우드와 맞춤 */
 export class CloudSync {
   /** 로그인 직후 비교가 끝나기 전에는 자동 저장으로 클라우드를 덮어쓰지 않음 */
   private settled = false;
   private lastAuto = 0;
+  private failStreak = 0;
 
   constructor(private core: GameCore, readonly account: Account, private ui: UI) {}
 
@@ -20,10 +22,11 @@ export class CloudSync {
       else this.settled = false;
     });
     void this.account.init();
-    setInterval(() => this.auto(), 15_000);
+    setInterval(() => this.auto(), 5_000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void this.auto(true);
     });
+    window.addEventListener('pagehide', () => void this.auto(true));
   }
 
   private noSave() {
@@ -31,10 +34,11 @@ export class CloudSync {
   }
 
   private async auto(force = false) {
-    if (!this.account.user || !this.settled || this.noSave() || this.account.busy) return;
-    if (!force && Date.now() - this.lastAuto < AUTO_EVERY) return;
+    if (!this.account.user || !this.settled || this.noSave()) return;
+    if (!force && (this.account.busy || Date.now() - this.lastAuto < (this.failStreak ? RETRY_EVERY : AUTO_EVERY))) return;
     this.lastAuto = Date.now();
-    await this.upload(true);
+    // 연속으로 실패하면 조용히 넘어가지 않고 알려 줌
+    await this.upload(this.failStreak < 2);
   }
 
   private async onLogin(u: AccountUser, first: boolean) {
@@ -79,9 +83,13 @@ export class CloudSync {
       this.core.save();
       await this.account.cloudSave(SaveManager.serialize(this.core.state), this.core.state.stage);
       if (!silent) this.core.toast({ text: '클라우드에 저장했어요', kind: 'good' });
+      this.failStreak = 0;
       this.ui.refresh();
       return true;
     } catch (e) {
+      this.failStreak++;
+      this.account.lastError = accountError(e);
+      this.ui.refresh();
       if (!silent) this.core.toast({ text: `클라우드 저장 실패: ${accountError(e)}`, kind: 'warn' });
       return false;
     }

@@ -674,7 +674,7 @@ export class Panels {
       const last = acc.lastCloudSave ? `마지막 클라우드 저장: ${new Date(acc.lastCloudSave).toLocaleTimeString('ko-KR')}` : '아직 클라우드에 저장하지 않았어요';
       body = `<div class="card"><div class="tt">${ic('heart')}${esc(u.name)}</div>
         <div class="ds">${esc(u.email)}${u.provider === 'google' ? ' · Google 계정' : ''}</div>
-        <div class="ds">진행이 2분마다, 그리고 창을 닫을 때 클라우드에 자동 저장돼요. ${last}</div></div>
+        <div class="ds">진행이 30초마다, 그리고 창을 닫을 때 클라우드에 자동 저장돼요. ${last}</div>${acc.lastError ? `<div class="ds" style="color:var(--red)">저장 실패: ${esc(acc.lastError)} — 곧 다시 시도해요</div>` : ''}</div>
         <div class="btnrow"><button class="btn small primary" data-a="csave" ${acc.busy ? 'disabled' : ''}>클라우드에 저장</button><button class="btn small" data-a="cload" ${acc.busy ? 'disabled' : ''}>클라우드에서 불러오기</button><button class="btn small ghost" data-a="logout">로그아웃</button></div>`;
     } else {
       body = `<div class="ds">로그인하면 진행이 클라우드에 저장되어 다른 기기에서도 이어서 할 수 있어요.</div>

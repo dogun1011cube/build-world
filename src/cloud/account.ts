@@ -80,6 +80,8 @@ export class Account {
   ready = false;
   busy = false;
   lastCloudSave = 0;
+  /** 마지막 클라우드 저장 실패 사유 (성공하면 지워짐) */
+  lastError = '';
   private fbP: Promise<FB> | null = null;
   private hs = new Set<(u: AccountUser | null, first: boolean) => void>();
 
@@ -170,6 +172,7 @@ export class Account {
       const t = Date.now();
       await fsMod.setDoc(fsMod.doc(db, 'saves', uid), { data, t, stage, v: 1 });
       this.lastCloudSave = t;
+      this.lastError = '';
     });
   }
 
