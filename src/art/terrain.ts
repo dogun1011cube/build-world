@@ -9,7 +9,7 @@ export const U = 8;
 
 const TERRAIN: Record<TerrainKind, [string, string, string, string]> = {
   grass: ['#86c95e', '#64ad4c', '#468a42', '#a6dc72'],
-  moss: ['#62a878', '#468a64', '#326a54', '#86c894'],
+  moss: ['#70b45e', '#56984e', '#3e7a44', '#90cc72'],
   dirt: ['#b48460', '#986a44', '#704c34', '#cca072'],
   rock: ['#8e8c96', '#706e7c', '#52505f', '#acaab4'],
   sand: ['#ecd29a', '#d8b878', '#b8945a', '#fff0c4'],
