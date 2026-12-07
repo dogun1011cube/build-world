@@ -35,6 +35,12 @@ npm run dev
 
 `dist/` 는 상대 경로(`base: './'`)로 빌드되므로 어떤 정적 호스팅에 올려도 동작합니다.
 
+### 웹 배포 (GitHub Pages)
+
+`.github/workflows/deploy.yml` 이 브랜치에 푸시할 때마다 테스트 → 빌드 → GitHub Pages 배포를 자동으로 합니다.
+처음 한 번은 저장소 **Settings → Pages → Build and deployment → Source** 를 **GitHub Actions** 로 바꿔야 합니다.
+배포 주소: https://dogun1011cube.github.io/build-world/
+
 ### 개발용 도구
 
 - `http://localhost:5173/?debug` — 화면 오른쪽 아래에 디버그 패널 (속도 ×1/×10/×60, 자원 채우기, +10분 진행, 단계 올리기, 야생 슬라임 호출)
