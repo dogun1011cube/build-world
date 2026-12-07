@@ -226,7 +226,7 @@ button:disabled { cursor: not-allowed; }
 .tabs button { border: 0; background: rgba(255, 255, 255, 0.04); padding: 5px 9px 6px; color: var(--dim); font-size: 11px; }
 .tabs button.on { background: rgba(127, 240, 255, 0.14); color: var(--cyan); box-shadow: inset 0 -2px 0 var(--cyan); }
 .tabs button .n { color: var(--gold); margin-left: 3px; }
-.pbody { flex: 1; overflow-y: auto; padding: 8px 12px 14px; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #335f78 transparent; }
+.pbody { flex: 1; overflow-y: auto; padding: 8px 12px 14px; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; will-change: scroll-position; scrollbar-width: thin; scrollbar-color: #335f78 transparent; }
 .pbody::-webkit-scrollbar { width: 6px; }
 .pbody::-webkit-scrollbar-thumb { background: #335f78; }
 .hint { color: var(--dim); font-size: 11px; line-height: 1.55; margin: 4px 0 10px; font-family: var(--font-s); }
@@ -306,7 +306,7 @@ button:disabled { cursor: not-allowed; }
   transition: transform 0.18s, opacity 0.18s;
 }
 #info.open { transform: none; opacity: 1; pointer-events: auto; }
-#info .ibody { overflow-y: auto; padding: 4px 12px 12px; touch-action: pan-y; }
+#info .ibody { overflow-y: auto; padding: 4px 12px 12px; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 
 /* 건설 모드 바 */
 #buildbar {

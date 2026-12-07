@@ -5,7 +5,7 @@ import { BUILDINGS } from '../data/buildings';
 import { SLIMES, RARITY_COLORS } from '../data/slimes';
 import { BIOMES, NODE_KIND_NAMES, NODE_KIND_DESC, STATIONS, SPECIALIZATIONS, type StationKind, type SpecId } from '../data/planets';
 import { RESOURCES, fmt, fmtTime, type ResourceId } from '../data/resources';
-import { esc, ic, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, planetURL } from './util';
+import { esc, ic, morph, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, planetURL } from './util';
 import { slimeContribution } from '../core/managers/resources';
 
 /** 선택한 건물 / 은하 노드의 정보 카드 */
@@ -15,8 +15,16 @@ export class InfoCard {
   private routePick = false;
   private lastRender = 0;
   private lastKey = '';
+  private lastHTML = '';
+  private lastScroll = 0;
 
-  constructor(private ui: UI, private el: HTMLElement) {}
+  constructor(private ui: UI, private el: HTMLElement) {
+    const mark = () => (this.lastScroll = performance.now());
+    // 카드 안의 스크롤 영역(.ibody)에서 일어난 스크롤도 잡도록 캡처 단계에서 받음
+    el.addEventListener('scroll', mark, { passive: true, capture: true });
+    el.addEventListener('wheel', mark, { passive: true });
+    el.addEventListener('touchmove', mark, { passive: true });
+  }
 
   get core(): GameCore {
     return this.ui.core;
@@ -24,6 +32,8 @@ export class InfoCard {
 
   tick() {
     const now = performance.now();
+    // 스크롤하는 동안(관성 스크롤 포함)에는 주기적 갱신을 미룸
+    if (now - this.lastScroll < 600) return;
     if (this.dirty || now - this.lastRender > 500) this.render();
   }
 
@@ -32,7 +42,8 @@ export class InfoCard {
     this.lastRender = performance.now();
     const app = this.ui.app;
     const key = app.view === 'galaxy' ? `n:${app.selectedNode}` : `b:${app.selected}`;
-    if (key !== this.lastKey) {
+    const fresh = key !== this.lastKey;
+    if (fresh) {
       this.picking = false;
       this.routePick = false;
       this.lastKey = key;
@@ -42,14 +53,16 @@ export class InfoCard {
     else if (app.view === 'galaxy' && app.selectedNode) html = this.node(app.selectedNode);
     if (!html) {
       this.el.classList.remove('open');
+      this.lastHTML = '';
       return;
     }
-    const body = this.el.querySelector('.ibody');
-    const scroll = body ? body.scrollTop : 0;
-    this.el.innerHTML = html;
+    if (html !== this.lastHTML) {
+      // 다른 대상을 고르면 새로 그리고, 같은 대상이면 바뀐 부분만 고침 (스크롤·그림 유지)
+      if (fresh || !this.lastHTML) this.el.innerHTML = html;
+      else morph(this.el, html);
+      this.lastHTML = html;
+    }
     this.el.classList.add('open');
-    const nb = this.el.querySelector('.ibody');
-    if (nb) nb.scrollTop = scroll;
   }
 
   // ───────────────────────── 건물 ─────────────────────────

@@ -12,6 +12,51 @@ export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
+/**
+ * 요소의 내용을 html과 같게 만들되, 바뀐 부분만 고칩니다.
+ * innerHTML로 통째로 바꾸면 스크롤(관성)이 끊기고 그림이 매번 다시 디코딩되므로,
+ * 주기적으로 갱신하는 패널은 이 함수를 씁니다. 바뀐 게 없으면 DOM을 전혀 건드리지 않습니다.
+ */
+export function morph(target: Element, html: string): void {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  morphChildren(target, tpl.content);
+}
+
+function morphChildren(from: Node, to: Node) {
+  const next = Array.from(to.childNodes);
+  for (let i = 0; i < next.length; i++) {
+    const nb = next[i];
+    const na = from.childNodes[i];
+    if (!na) {
+      from.appendChild(nb);
+      continue;
+    }
+    if (na.nodeType !== nb.nodeType || na.nodeName !== nb.nodeName) {
+      from.replaceChild(nb, na);
+      continue;
+    }
+    if (na.nodeType !== Node.ELEMENT_NODE) {
+      if (na.nodeValue !== nb.nodeValue) na.nodeValue = nb.nodeValue;
+      continue;
+    }
+    const ea = na as Element;
+    const eb = nb as Element;
+    for (const { name } of Array.from(ea.attributes)) if (!eb.hasAttribute(name)) ea.removeAttribute(name);
+    for (const { name, value } of Array.from(eb.attributes)) if (ea.getAttribute(name) !== value) ea.setAttribute(name, value);
+    if (ea instanceof HTMLInputElement) {
+      // 체크박스·슬라이더는 게임 상태를 따르고, 글자 입력칸은 사용자가 친 값을 유지
+      const ib = eb as HTMLInputElement;
+      if (ea.type === 'checkbox' || ea.type === 'radio') ea.checked = ib.hasAttribute('checked');
+      else if (ea.type === 'range' && document.activeElement !== ea) ea.value = ib.getAttribute('value') ?? ea.value;
+      continue;
+    }
+    if (ea instanceof HTMLTextAreaElement) continue;
+    morphChildren(ea, eb);
+  }
+  while (from.childNodes.length > next.length) from.removeChild(from.lastChild!);
+}
+
 export function ic(name: string, cls = 'ic'): string {
   return `<img class="${cls}" src="${iconURL(name)}" alt="">`;
 }

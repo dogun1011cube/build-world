@@ -9,7 +9,7 @@ import { ACHIEVEMENTS } from '../data/achievements';
 import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime } from '../data/resources';
 import { SaveManager } from '../core/save';
 import { accountError } from '../cloud/account';
-import { esc, ic, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
+import { esc, ic, morph, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
 import { slimeContribution, WORKING_PASSIVE } from '../core/managers/resources';
 import type { MegaId } from '../data/research';
 
@@ -35,6 +35,11 @@ export class Panels {
   private focusB: BuildingId | null = null;
   private lastRender = 0;
   private body: HTMLElement | null = null;
+  private head: HTMLElement | null = null;
+  private tabsEl: HTMLElement | null = null;
+  /** 마지막으로 그린 머리·탭·본문 HTML */
+  private parts = ['', '', ''];
+  private lastScroll = 0;
 
   constructor(private ui: UI, private el: HTMLElement) {}
 
@@ -92,8 +97,23 @@ export class Panels {
   tick() {
     if (!this.current) return;
     const now = performance.now();
+    // 스크롤하는 동안(관성 스크롤 포함)에는 갱신을 미뤄 끊김이 없게 함
+    if (now - this.lastScroll < 600) return;
     // 자원 수치가 계속 바뀌므로 주기적으로 갱신 (클릭 중에는 갱신하지 않음)
     if (this.dirty || now - this.lastRender > 1000) this.render(false);
+  }
+
+  /** 패널 뼈대(머리·탭·본문)는 한 번만 만들고 계속 재사용 — 스크롤 영역이 바뀌지 않게 */
+  private skeleton() {
+    if (this.body && this.el.contains(this.body)) return;
+    this.el.innerHTML = `<div class="phead"></div><div class="tabs"></div><div class="pbody"></div>`;
+    this.head = this.el.querySelector('.phead');
+    this.tabsEl = this.el.querySelector('.tabs');
+    this.body = this.el.querySelector('.pbody');
+    this.parts = ['', '', ''];
+    this.body!.addEventListener('scroll', () => (this.lastScroll = performance.now()), { passive: true });
+    this.body!.addEventListener('wheel', () => (this.lastScroll = performance.now()), { passive: true });
+    this.body!.addEventListener('touchmove', () => (this.lastScroll = performance.now()), { passive: true });
   }
 
   render(reset: boolean) {
@@ -102,7 +122,6 @@ export class Panels {
     this.lastRender = performance.now();
     const id = this.current;
     const [title, icon] = TITLES[id];
-    const scroll = this.body && !reset ? this.body.scrollTop : 0;
     let tabs = '';
     let content = '';
     switch (id) {
@@ -128,18 +147,23 @@ export class Panels {
         content = this.renderSettings();
         break;
     }
-    // 입력 중인 칸이 있으면 다시 그리지 않고, 다시 그릴 때는 입력값을 보존
+    // 입력 중인 칸이 있으면 다시 그리지 않음
     const act = document.activeElement as HTMLElement | null;
     if (!reset && act && this.el.contains(act) && act.matches('textarea, input[type=text], input[type=email], input[type=password]')) return;
-    const kept = new Map<string, string>();
-    if (!reset) for (const f of this.el.querySelectorAll<HTMLInputElement>('textarea[id], input[id]')) kept.set(f.id, f.value);
-    this.el.innerHTML = `<div class="phead"><h2>${ic(icon, 'ic2')}${title}</h2><button class="pclose" data-a="close">✕</button></div>${tabs ? `<div class="tabs">${tabs}</div>` : ''}<div class="pbody">${content}</div>`;
-    for (const [fid, v] of kept) {
-      const f = this.el.querySelector<HTMLInputElement>(`#${fid}`);
-      if (f && f.type !== 'checkbox' && f.type !== 'range') f.value = v;
-    }
-    this.body = this.el.querySelector('.pbody');
-    if (this.body) this.body.scrollTop = scroll;
+    this.skeleton();
+    const head = `<h2>${ic(icon, 'ic2')}${title}</h2><button class="pclose" data-a="close">✕</button>`;
+    // 바뀐 부분만 고침 (같으면 손대지 않음). 새 화면(reset)일 때만 통째로 교체
+    const set = (i: number, el: HTMLElement, html: string) => {
+      if (this.parts[i] === html) return;
+      this.parts[i] = html;
+      if (reset) el.innerHTML = html;
+      else morph(el, html);
+    };
+    set(0, this.head!, head);
+    set(1, this.tabsEl!, tabs);
+    this.tabsEl!.style.display = tabs ? '' : 'none';
+    set(2, this.body!, content);
+    if (reset) this.body!.scrollTop = 0;
   }
 
   private tabBtn(panel: string, id: string, label: string, n?: number | string) {
