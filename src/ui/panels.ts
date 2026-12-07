@@ -8,6 +8,7 @@ import { STAGES, BIOMES, ARTIFACTS, MEGASTRUCTURES, SPECIALIZATIONS } from '../d
 import { ACHIEVEMENTS } from '../data/achievements';
 import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime } from '../data/resources';
 import { SaveManager } from '../core/save';
+import { accountError } from '../cloud/account';
 import { esc, ic, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
 import { slimeContribution } from '../core/managers/resources';
 import type { MegaId } from '../data/research';
@@ -127,10 +128,16 @@ export class Panels {
         content = this.renderSettings();
         break;
     }
-    // 입력 중인 텍스트 영역은 다시 그리지 않음
-    const ta = this.el.querySelector('textarea');
-    if (ta && document.activeElement === ta && !reset) return;
+    // 입력 중인 칸이 있으면 다시 그리지 않고, 다시 그릴 때는 입력값을 보존
+    const act = document.activeElement as HTMLElement | null;
+    if (!reset && act && this.el.contains(act) && act.matches('textarea, input[type=text], input[type=email], input[type=password]')) return;
+    const kept = new Map<string, string>();
+    if (!reset) for (const f of this.el.querySelectorAll<HTMLInputElement>('textarea[id], input[id]')) kept.set(f.id, f.value);
     this.el.innerHTML = `<div class="phead"><h2>${ic(icon, 'ic2')}${title}</h2><button class="pclose" data-a="close">✕</button></div>${tabs ? `<div class="tabs">${tabs}</div>` : ''}<div class="pbody">${content}</div>`;
+    for (const [fid, v] of kept) {
+      const f = this.el.querySelector<HTMLInputElement>(`#${fid}`);
+      if (f && f.type !== 'checkbox' && f.type !== 'range') f.value = v;
+    }
     this.body = this.el.querySelector('.pbody');
     if (this.body) this.body.scrollTop = scroll;
   }
@@ -599,7 +606,7 @@ export class Panels {
   private renderSettings(): string {
     const s = this.core.state.settings;
     const sw = (key: string, label: string, desc: string, on: boolean) => `<label class="switch"><span>${label}<div class="ds">${desc}</div></span><input type="checkbox" data-a="set" data-v="${key}" ${on ? 'checked' : ''}></label>`;
-    return `<div class="sect">소리</div>
+    return `${this.renderAccount()}<div class="sect">소리</div>
       <div class="switch"><span>효과음</span><input type="range" min="0" max="1" step="0.05" value="${s.sfx}" data-a="set" data-v="sfx" style="width:50%"></div>
       <div class="switch"><span>배경 음악</span><input type="range" min="0" max="1" step="0.05" value="${s.music}" data-a="set" data-v="music" style="width:50%"></div>
       <div class="sect">화면</div>
@@ -615,6 +622,87 @@ export class Panels {
       <div class="ds" style="line-height:1.8">
       · 클릭/탭: 채집 · 건물 선택 · 슬라임 쓰다듬기<br>· 드래그: 화면 이동 (건설 중에는 위치 지정)<br>· 휠 / 핀치 / Q·E: 확대·축소<br>· WASD·방향키: 화면 이동<br>· 우클릭 / ESC: 취소<br>· 단축키: B 건설 · Z 슬라임 · R 연구 · C 문명 · X 탐사 · H 업적 · G 은하 지도</div>
       <div class="sect">정보</div><div class="ds">Build World v0.1 — From One Slime to a Galaxy.<br>모든 그래픽과 사운드는 코드로 즉석 생성됩니다.</div>`;
+  }
+
+  private renderAccount(): string {
+    const cloud = this.ui.app.cloud;
+    const acc = cloud?.account;
+    let body: string;
+    if (!acc || !acc.configured) {
+      body = `<div class="ds">온라인 계정 기능이 아직 설정되지 않았어요. 진행은 이 브라우저에 저장돼요.</div>`;
+    } else if (!acc.ready) {
+      body = `<div class="ds">로그인 상태를 확인하는 중…</div>`;
+    } else if (acc.user) {
+      const u = acc.user;
+      const last = acc.lastCloudSave ? `마지막 클라우드 저장: ${new Date(acc.lastCloudSave).toLocaleTimeString('ko-KR')}` : '아직 클라우드에 저장하지 않았어요';
+      body = `<div class="card"><div class="tt">${ic('heart')}${esc(u.name)}</div>
+        <div class="ds">${esc(u.email)}${u.provider === 'google' ? ' · Google 계정' : ''}</div>
+        <div class="ds">진행이 2분마다, 그리고 창을 닫을 때 클라우드에 자동 저장돼요. ${last}</div></div>
+        <div class="btnrow"><button class="btn small primary" data-a="csave" ${acc.busy ? 'disabled' : ''}>클라우드에 저장</button><button class="btn small" data-a="cload" ${acc.busy ? 'disabled' : ''}>클라우드에서 불러오기</button><button class="btn small ghost" data-a="logout">로그아웃</button></div>`;
+    } else {
+      body = `<div class="ds">로그인하면 진행이 클라우드에 저장되어 다른 기기에서도 이어서 할 수 있어요.</div>
+        <div class="btnrow"><button class="btn small gold" data-a="glogin" ${acc.busy ? 'disabled' : ''}>Google로 로그인</button></div>
+        <div class="loginform">
+          <input id="accEmail" type="email" autocomplete="email" placeholder="이메일">
+          <input id="accPw" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)">
+        </div>
+        <div class="btnrow"><button class="btn small primary" data-a="elogin" ${acc.busy ? 'disabled' : ''}>이메일 로그인</button><button class="btn small" data-a="esignup" ${acc.busy ? 'disabled' : ''}>회원가입</button><button class="btn small ghost" data-a="ereset">비밀번호 찾기</button></div>`;
+    }
+    return `<div class="sect">계정</div>${body}`;
+  }
+
+  /** 계정 동작 — 결과를 토스트로 알림 */
+  private accountAct(a: string) {
+    const cloud = this.ui.app.cloud;
+    const acc = cloud.account;
+    const core = this.core;
+    const email = (this.el.querySelector('#accEmail') as HTMLInputElement | null)?.value.trim() ?? '';
+    const pw = (this.el.querySelector('#accPw') as HTMLInputElement | null)?.value ?? '';
+    const fail = (e: unknown) => {
+      core.toast({ text: accountError(e), kind: 'warn' });
+      this.render(false);
+    };
+    const done = () => this.render(false);
+    if ((a === 'elogin' || a === 'esignup') && (!email || !pw)) {
+      core.toast({ text: '이메일과 비밀번호를 입력하세요', kind: 'warn' });
+      return;
+    }
+    switch (a) {
+      case 'glogin':
+        acc.loginGoogle().then(done, fail);
+        break;
+      case 'elogin':
+        acc.loginEmail(email, pw).then(done, fail);
+        break;
+      case 'esignup':
+        acc.signUpEmail(email, pw).then(() => {
+          core.toast({ text: '가입을 환영해요!', kind: 'good' });
+          done();
+        }, fail);
+        break;
+      case 'ereset':
+        if (!email) {
+          core.toast({ text: '비밀번호를 재설정할 이메일을 입력하세요', kind: 'warn' });
+          return;
+        }
+        acc.resetPassword(email).then(() => core.toast({ text: '비밀번호 재설정 메일을 보냈어요', kind: 'good' }), fail);
+        break;
+      case 'logout':
+        this.ui.confirm('로그아웃', '로그아웃해도 이 기기의 진행은 그대로 남아요. 로그아웃할까요?', '로그아웃', () => {
+          void cloud.upload(true).finally(() => acc.logout().then(() => {
+            core.toast({ text: '로그아웃했어요', kind: 'info' });
+            done();
+          }, fail));
+        });
+        return;
+      case 'csave':
+        void cloud.upload().then(done);
+        break;
+      case 'cload':
+        void cloud.download();
+        return;
+    }
+    this.render(false);
   }
 
   onInput(a: string, t: HTMLInputElement) {
@@ -769,6 +857,15 @@ export class Panels {
       case 'mega':
         core.galaxy.startMega(v as MegaId);
         break;
+      case 'glogin':
+      case 'elogin':
+      case 'esignup':
+      case 'ereset':
+      case 'logout':
+      case 'csave':
+      case 'cload':
+        this.accountAct(a);
+        return;
       case 'savenow':
         if (core.save()) core.toast({ text: '저장했어요', kind: 'good' });
         return;

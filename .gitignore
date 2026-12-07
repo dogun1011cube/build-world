@@ -4,3 +4,6 @@ dist
 .DS_Store
 .vite
 screenshots-tmp
+
+.env.local
+.env.*.local

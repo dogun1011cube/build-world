@@ -416,3 +416,8 @@ textarea { width: 100%; height: 90px; background: #0a1020; color: var(--ink); bo
   *, *::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 .reduce *, .reduce *::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+
+/* 계정 로그인 폼 */
+.loginform { display: grid; gap: 6px; margin: 8px 0 4px; }
+.loginform input { width: 100%; font: inherit; font-size: 16px; color: var(--ink, #e8eef4); background: rgba(0, 0, 0, 0.3); border: 1px solid #335f78; padding: 8px 10px; outline: none; }
+.loginform input:focus { border-color: #7ff0ff; box-shadow: 0 0 0 1px #7ff0ff; }

@@ -8,6 +8,8 @@ import { SaveManager } from './core/save';
 import { App } from './app';
 import { Sfx } from './audio/sfx';
 import { UI } from './ui/ui';
+import { Account } from './cloud/account';
+import { CloudSync } from './cloud/sync';
 import { initTex } from './render/tex';
 import { SkyScene } from './render/sky';
 import { PlanetScene } from './render/planet';
@@ -63,6 +65,7 @@ async function boot() {
   sfx.setVolumes(core.state.settings.sfx, core.state.settings.music);
 
   const ui = new UI(app);
+  app.cloud = new CloudSync(core, new Account(), ui);
   ui.mount();
   progress(0.8, '섬을 띄우는 중…');
 
@@ -133,6 +136,8 @@ async function boot() {
     ui.welcomeModal();
   }
   if (new URLSearchParams(location.search).has('debug')) ui.debugPanel();
+  // 로그인 상태 확인과 클라우드 동기화 (Firebase 설정이 있을 때만)
+  app.cloud.start();
 
   progress(1, '준비 완료!');
   setTimeout(() => {

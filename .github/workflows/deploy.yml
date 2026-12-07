@@ -26,6 +26,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Firebase 웹 설정 — 저장소 Settings → Secrets and variables → Actions → Variables
+          VITE_FB_API_KEY: ${{ vars.FB_API_KEY }}
+          VITE_FB_AUTH_DOMAIN: ${{ vars.FB_AUTH_DOMAIN }}
+          VITE_FB_PROJECT_ID: ${{ vars.FB_PROJECT_ID }}
+          VITE_FB_APP_ID: ${{ vars.FB_APP_ID }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

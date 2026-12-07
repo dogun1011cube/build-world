@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { GameCore } from './core/game';
 import type { BuildingId } from './data/buildings';
 import type { Sfx } from './audio/sfx';
+import type { CloudSync } from './cloud/sync';
 
 export type View = 'planet' | 'galaxy';
 
@@ -19,6 +20,8 @@ export class App {
   selected: number | null = null;
   selectedNode: string | null = null;
   game!: Phaser.Game;
+  /** Firebase 로그인·클라우드 저장 */
+  cloud!: CloudSync;
   private hs = new Map<AppEvent, Set<H>>();
 
   constructor(public core: GameCore, public sfx: Sfx) {}
