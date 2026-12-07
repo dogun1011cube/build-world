@@ -1,19 +1,29 @@
 /**
  * Firebase 계정 — 로그인(Google · 이메일)과 클라우드 저장.
  *
- * 설정값은 빌드 시 환경 변수(VITE_FB_*)로 들어옵니다. 값이 없으면 계정 기능은 꺼진 채로
- * 게임은 그대로 동작합니다. Firebase SDK는 설정되어 있을 때만 동적으로 불러옵니다.
+ * 기본 설정은 아래 DEFAULT_CONFIG이며 환경 변수(VITE_FB_*)로 바꿀 수 있습니다.
+ * Firebase SDK는 계정 기능을 쓸 때 동적으로 불러옵니다.
  */
 import type { FirebaseApp } from 'firebase/app';
 import type { Auth, User } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 
 const env = import.meta.env;
+/**
+ * Build World Firebase 프로젝트의 웹 설정 (브라우저에 공개되는 값 — 비밀 아님).
+ * 다른 프로젝트를 쓰려면 VITE_FB_* 환경 변수로 덮어씁니다. 데이터 보호는 firestore.rules가 담당.
+ */
+const DEFAULT_CONFIG = {
+  apiKey: 'AIzaSyBZoyUgQJPQGphZ0Pav8WtEBgI6yAgncFQ',
+  authDomain: 'build-world-badd9.firebaseapp.com',
+  projectId: 'build-world-badd9',
+  appId: '1:73472403469:web:4dfb73294d8b1f73b14d44',
+};
 const CONFIG = {
-  apiKey: env.VITE_FB_API_KEY as string | undefined,
-  authDomain: env.VITE_FB_AUTH_DOMAIN as string | undefined,
-  projectId: env.VITE_FB_PROJECT_ID as string | undefined,
-  appId: env.VITE_FB_APP_ID as string | undefined,
+  apiKey: (env.VITE_FB_API_KEY as string | undefined) || DEFAULT_CONFIG.apiKey,
+  authDomain: (env.VITE_FB_AUTH_DOMAIN as string | undefined) || DEFAULT_CONFIG.authDomain,
+  projectId: (env.VITE_FB_PROJECT_ID as string | undefined) || DEFAULT_CONFIG.projectId,
+  appId: (env.VITE_FB_APP_ID as string | undefined) || DEFAULT_CONFIG.appId,
 };
 
 export interface AccountUser {
@@ -52,6 +62,7 @@ const ERRORS: Record<string, string> = {
   'auth/network-request-failed': '네트워크에 연결할 수 없어요',
   'auth/unauthorized-domain': '이 사이트 주소가 Firebase 승인 도메인에 없어요',
   'auth/operation-not-allowed': '이 로그인 방식이 Firebase에서 꺼져 있어요',
+  'auth/configuration-not-found': 'Firebase Authentication이 아직 켜지지 않았어요',
   'permission-denied': '클라우드 저장 권한이 없어요 (Firestore 보안 규칙 확인)',
   unavailable: '클라우드 서버에 연결할 수 없어요',
 };
