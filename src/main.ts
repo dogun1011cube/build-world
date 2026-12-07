@@ -93,6 +93,23 @@ async function boot() {
   const galaxy = game.scene.getScene('galaxy') as unknown as GalaxyScene;
   ui.zoomHandler = (f) => (app.view === 'planet' ? planet.zoomBy(f) : galaxy.zoomBy(f));
 
+  // 안전장치 — 화면 상태(app.view)와 실제로 켜진 장면이 어긋나면 바로잡음
+  setInterval(() => {
+    const ps = planet.sys;
+    const gs = galaxy.sys;
+    if (!ps.settings || !gs.settings) return;
+    if (app.view === 'planet') {
+      if (ps.isSleeping()) {
+        game.scene.wake('planet');
+        planet.cameras.main.resetFX();
+      }
+      if (!gs.isSleeping()) game.scene.sleep('galaxy');
+    } else if (!planet.inTransition()) {
+      if (!ps.isSleeping()) game.scene.sleep('planet');
+      if (gs.isSleeping()) game.scene.wake('galaxy');
+    }
+  }, 300);
+
   // 게임 루프 — Phaser 프레임마다 시뮬레이션 진행
   game.events.on('prestep', (_t: number, delta: number) => core.update(Math.min(delta, 250) / 1000));
 

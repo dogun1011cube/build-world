@@ -1545,9 +1545,25 @@ export class PlanetScene extends Phaser.Scene {
 
   // ───────────────────────── 화면 전환 ─────────────────────────
 
+  /** 행성 → 은하 줌아웃 전환 (진행 중일 때만 있음) */
+  private viewTween: Phaser.Tweens.Tween | null = null;
+
+  /** 은하로 넘어가는 전환 효과가 진행 중인지 */
+  inTransition(): boolean {
+    return this.viewTween !== null;
+  }
+
   private onView(v: string) {
+    // 전환 도중에 다시 화면을 바꾸면 이전 전환을 취소 — 끝나는 순간 엉뚱한 화면으로 넘어가지 않게
+    this.viewTween?.remove();
+    this.viewTween = null;
+    const cam = this.cameras.main;
     if (v === 'galaxy') {
-      this.tweens.addCounter({
+      if (this.sys.isSleeping()) {
+        this.scene.wake('galaxy');
+        return;
+      }
+      this.viewTween = this.tweens.addCounter({
         from: this.zoom,
         to: Math.max(0.5, this.zoom * 0.35),
         duration: 420,
@@ -1557,15 +1573,17 @@ export class PlanetScene extends Phaser.Scene {
           this.applyCamRaw();
         },
         onComplete: () => {
+          this.viewTween = null;
+          if (this.app.view !== 'galaxy') return;
           this.scene.sleep();
           this.scene.wake('galaxy');
         },
       });
-      this.cameras.main.fadeOut(420, 11, 20, 40);
+      cam.fadeOut(420, 11, 20, 40);
     } else {
       this.scene.wake();
-      this.cameras.main.resetFX();
-      this.cameras.main.fadeIn(380, 11, 20, 40);
+      cam.resetFX();
+      cam.fadeIn(380, 11, 20, 40);
       const z = this.fitZoom();
       this.zoom = z * 0.4;
       this.targetZoom = z;
