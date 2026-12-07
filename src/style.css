@@ -432,3 +432,37 @@ textarea { width: 100%; height: 90px; background: #0a1020; color: var(--ink); bo
 .minimap canvas { display: block; image-rendering: pixelated; background: rgba(5, 10, 24, 0.55); box-shadow: inset 0 0 0 1px rgba(127, 240, 255, 0.12); touch-action: manipulation; }
 .minimap .mmlabel { position: absolute; left: 5px; right: 5px; bottom: 6px; font-size: 11px; text-align: center; color: #fff; text-shadow: 0 1px 0 #0b1428, 0 0 3px #0b1428; pointer-events: none; opacity: 0; transition: opacity 0.12s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .minimap .mmlabel.on { opacity: 1; }
+
+/* 시설 현황 */
+.fscope { display: flex; gap: 6px; margin-bottom: 6px; }
+.fscope .btn { flex: 1; }
+.fsum { display: flex; flex-wrap: wrap; gap: 4px 0; padding: 7px 8px; }
+.fsum .tag img { width: 12px; height: 12px; vertical-align: -2px; }
+.card.fac { display: flex; gap: 8px; align-items: flex-start; padding: 7px 8px; cursor: pointer; }
+.card.fac:hover { box-shadow: inset 0 0 0 1px var(--cyan), inset 0 0 0 2px rgba(0, 0, 0, 0.3); }
+.card.fac.sel { box-shadow: inset 0 0 0 2px var(--gold); }
+.fthumb { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; flex: none; background: rgba(0, 0, 0, 0.25); }
+.fmain { flex: 1; min-width: 0; }
+.fhead { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fright { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.fright .tag { margin-right: 0; }
+.fslime { font-size: 10px; color: var(--cyan); font-family: var(--font-s); white-space: nowrap; }
+.fslime.free { color: var(--dim); }
+.fslime img { width: 12px; height: 12px; vertical-align: -2px; margin-right: 1px; }
+.frates, .ffunc, .fwarn, .fnote { font-size: 11px; margin-top: 3px; line-height: 1.45; font-family: var(--font-s); }
+.frates img, .ffunc img, .fwarn img, .fnote img, .frow .prod img { width: 12px; height: 12px; vertical-align: -2px; }
+.ffunc { color: var(--cyan); }
+.fwarn { color: var(--red); }
+.fnote { color: var(--gold); }
+.fac .pbar { margin-top: 5px; }
+.fres { padding: 8px 9px; }
+.fres .fhead .tt img { width: 16px; height: 16px; vertical-align: -3px; }
+.fsub { font-size: 10px; color: var(--gold); margin: 7px 0 2px; }
+.frow { display: flex; align-items: center; gap: 6px; padding: 3px 4px; font-size: 11px; cursor: pointer; }
+.frow:hover { background: rgba(127, 240, 255, 0.08); }
+.frow.plain { cursor: default; }
+.frow.plain:hover { background: none; }
+.frow > img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.frow .fdot { width: 20px; flex: none; }
+.frow .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frow .fpct { width: 34px; text-align: right; flex: none; }

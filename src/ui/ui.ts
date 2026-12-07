@@ -1,3 +1,4 @@
+import { shortageCount } from './facilities';
 import { Minimap } from './minimap';
 import type { App } from '../app';
 import type { GameCore } from '../core/game';
@@ -268,6 +269,7 @@ export class UI {
     return [
       { id: 'build', icon: 'build', label: '건설', unlocked: true },
       { id: 'slimes', icon: 'slime', label: '슬라임', unlocked: true },
+      { id: 'facilities', icon: 'factory', label: '시설', unlocked: true },
       { id: 'research', icon: 'research', label: '연구', unlocked: st.stage >= 2, why: '정착지(2단계)에서 열려요' },
       { id: 'civ', icon: 'civ', label: '문명', unlocked: true },
       { id: 'explore', icon: 'explore', label: '탐사', unlocked: st.stage >= 5, why: '우주 문명(5단계)에서 열려요' },
@@ -308,6 +310,7 @@ export class UI {
     const freeSlots = p.buildings.some((b) => b.progress >= 1 && b.slimes.length < this.core.buildings.slots(b));
     set('slimes', idle > 0 && freeSlots ? idle : 0);
     set('civ', this.core.canAdvance() ? '!' : 0, true);
+    set('facilities', shortageCount(this.core));
     set('explore', st.stage >= 5 ? this.core.exploration.idleShips().length : 0);
   }
 
@@ -548,7 +551,7 @@ export class UI {
       return;
     }
     if (this.modalCur) return;
-    const map: Record<string, PanelId> = { b: 'build', z: 'slimes', r: 'research', c: 'civ', x: 'explore', h: 'achievements' };
+    const map: Record<string, PanelId> = { b: 'build', z: 'slimes', f: 'facilities', r: 'research', c: 'civ', x: 'explore', h: 'achievements' };
     if (map[k]) {
       this.panels.toggle(map[k]);
       return;

@@ -435,6 +435,23 @@ const ICONS: Record<string, IconDef> = {
     ],
     pal: { a: '#7ff0ff', b: '#ffd56a' },
   },
+  factory: {
+    rows: [
+      '........cc..',
+      '.......c..c.',
+      '........cc..',
+      '........ooo.',
+      '.o...o..obo.',
+      'oao.oao.obo.',
+      'oaaoaaaoabbo',
+      'oaaaaaaaabbo',
+      'owwaowwaabbo',
+      'owwaowwaabbo',
+      'oaaaaaaaabbo',
+      'oooooooooooo',
+    ],
+    pal: { a: '#e0975f', b: '#a8603a', w: '#ffd56a', c: '#c9d5e2' },
+  },
   bolt: {
     rows: ['....oo', '...oao', '..oao.', '.oaaoo', 'oooaao', '..oao.', '.oao..', '.oo...'],
     pal: { a: '#ffd56a' },

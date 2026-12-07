@@ -6,6 +6,7 @@ import { TECHS } from '../src/data/research';
 import { GRID } from '../src/core/managers/planet';
 import { STAGES } from '../src/data/planets';
 import { maxAssignment } from '../src/core/assign';
+import { facilityRows } from '../src/ui/facilities';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -202,6 +203,32 @@ describe('core', () => {
     // 다시 돌리면 더 바꿀 것이 없음
     expect(core.slimes.optimize(p).changed).toBe(0);
     for (const b of p.buildings) expect(b.slimes.length).toBeLessThanOrEqual(core.buildings.slots(b));
+  });
+
+  it('facility overview reports what each building is doing', () => {
+    const core = new GameCore(GameCore.newState(5));
+    const p = core.planets.active;
+    core.state.stage = 3;
+    const ids: Record<string, number> = {};
+    for (const type of ['miningPit', 'factory', 'storehouse'] as BuildingId[]) {
+      const spot = findSpot(core, type)!;
+      ids[type] = core.buildings.place(type, spot.x, spot.y, { free: true, instant: true })!.id;
+    }
+    const spot = findSpot(core, 'forager')!;
+    const building = core.buildings.place('forager', spot.x, spot.y, { free: true })!;
+    core.state.resources.energy = 0; // 에너지 생산이 없으니 공장은 재료 부족
+    core.step(0.2);
+    const rows = facilityRows(core, [p]);
+    const st = (id: number) => rows.find((r) => r.b.id === id)!;
+    expect(st(ids.miningPit).status).toBe('run');
+    expect(st(ids.miningPit).out.minerals).toBeGreaterThan(0);
+    expect(st(ids.factory).status).toBe('short');
+    expect(st(ids.factory).short).toContain('energy');
+    expect(st(ids.storehouse).status).toBe('func');
+    expect(st(building.id).status).toBe('build');
+    // 광물이 가득 차면 채굴장은 '저장 가득'
+    core.state.resources.minerals = core.res.cap('minerals');
+    expect(facilityRows(core, [p]).find((r) => r.b.id === ids.miningPit)!.status).toBe('full');
   });
 
   it('rejects corrupted saves gracefully', () => {

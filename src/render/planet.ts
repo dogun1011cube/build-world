@@ -1098,7 +1098,15 @@ export class PlanetScene extends Phaser.Scene {
   }
 
   private focusTile(x: number, y: number) {
-    const [wx, wy] = W(x + 0.5, y + 0.5);
+    const [wx, wy0] = W(x + 0.5, y + 0.5);
+    let wy = wy0;
+    // 좁은 화면에서 건물을 고르면 아래쪽 정보 카드(최대 46vh)가 가리므로, 카드 위의 보이는 영역 가운데로 올림
+    const h = this.scale.height;
+    if (this.scale.width < 900 && this.app.selected !== null) {
+      const visTop = 110;
+      const visBottom = h - h * 0.46 - 70;
+      if (visBottom > visTop) wy += (h / 2 - (visTop + visBottom) / 2) / this.zoom;
+    }
     this.tweens.addCounter({
       from: 0,
       to: 1,

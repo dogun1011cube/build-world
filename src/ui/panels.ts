@@ -9,15 +9,17 @@ import { ACHIEVEMENTS } from '../data/achievements';
 import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime } from '../data/resources';
 import { SaveManager } from '../core/save';
 import { accountError } from '../cloud/account';
+import { renderFacilities, type FacTab } from './facilities';
 import { esc, ic, morph, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
 import { slimeContribution, WORKING_PASSIVE } from '../core/managers/resources';
 import type { MegaId } from '../data/research';
 
-export type PanelId = 'build' | 'slimes' | 'research' | 'civ' | 'explore' | 'achievements' | 'settings';
+export type PanelId = 'build' | 'slimes' | 'facilities' | 'research' | 'civ' | 'explore' | 'achievements' | 'settings';
 
 const TITLES: Record<PanelId, [string, string]> = {
   build: ['건설', 'build'],
   slimes: ['슬라임', 'slime'],
+  facilities: ['시설 현황', 'factory'],
   research: ['연구', 'research'],
   civ: ['문명', 'civ'],
   explore: ['탐사', 'explore'],
@@ -28,7 +30,9 @@ const TITLES: Record<PanelId, [string, string]> = {
 export class Panels {
   current: PanelId | null = null;
   dirty = false;
-  private tab: Record<string, string> = { build: 'all', slimes: 'list', research: 'avail', civ: 'overview', explore: 'fleet' };
+  private tab: Record<string, string> = { build: 'all', slimes: 'list', facilities: 'all', research: 'avail', civ: 'overview', explore: 'fleet' };
+  /** 시설 현황: 모든 행성 보기 */
+  private facAll = false;
   private selSlime: number | null = null;
   private fuseA: number | null = null;
   private fuseB: number | null = null;
@@ -130,6 +134,14 @@ export class Panels {
         break;
       case 'slimes':
         [tabs, content] = this.renderSlimes();
+        break;
+      case 'facilities':
+        [tabs, content] = renderFacilities(this.core, {
+          tab: this.tab.facilities as FacTab,
+          scopeAll: this.facAll,
+          selected: this.ui.app.view === 'planet' ? this.ui.app.selected : null,
+          tabBtn: (pn, id, label, n) => this.tabBtn(pn, id, label, n),
+        });
         break;
       case 'research':
         [tabs, content] = this.renderResearch();
@@ -757,6 +769,30 @@ export class Panels {
         this.render(true);
         return;
       }
+      case 'facgo': {
+        // 시설 현황에서 건물을 누르면 그 행성·건물로 이동해 선택
+        const [pid, bidS] = v.split(':');
+        const bid = Number(bidS);
+        const p = core.planets.get(pid);
+        const b = p?.buildings.find((o) => o.id === bid);
+        if (!p || !b) return;
+        if (core.state.activePlanet !== pid) core.switchPlanet(pid);
+        if (app.view !== 'planet') app.setView('planet');
+        app.cancelMode();
+        const size = BUILDINGS[b.type].size;
+        app.select(bid);
+        app.focus(b.x + (size - 1) / 2, b.y + (size - 1) / 2);
+        sfx.play('click');
+        // 좁은 화면에서는 정보 카드가 보이도록 패널을 닫음
+        if (window.innerWidth < 900) this.close();
+        else this.render(false);
+        return;
+      }
+      case 'facscope':
+        this.facAll = v === 'all';
+        sfx.play('click');
+        this.render(true);
+        return;
       case 'build': {
         app.setBuild(v as BuildingId);
         this.focusB = null;
