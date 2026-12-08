@@ -145,8 +145,9 @@ export class PlanetScene extends Phaser.Scene {
     this.app = data.app;
   }
 
+  /** 그리는 대상 — 친구 행성을 구경 중이면 그 임시 코어 */
   get core() {
-    return this.app.core;
+    return this.app.viewCore;
   }
 
   get planet(): PlanetState {
@@ -187,9 +188,15 @@ export class PlanetScene extends Phaser.Scene {
     this.resetCamera(true);
     this.setupInput();
 
-    const ev = this.core.events;
+    // 내 코어의 사건 — 친구 행성을 구경하는 동안에는 화면에 반영하지 않음 (돌아오면 통째로 다시 그림)
+    const real = this.app.core.events;
+    const ev = { on: (n: Parameters<typeof real.on>[0], h: (p?: any) => void) => real.on(n, (p?: unknown) => { if (!this.app.visit) h(p); }) };
     const a = this.app;
     this.unsub.push(
+      a.on('visit', () => {
+        this.rebuildAll();
+        this.resetCamera(true);
+      }),
       ev.on('planet', () => {
         this.rebuildAll();
         this.resetCamera(true);
@@ -1757,9 +1764,32 @@ export class PlanetScene extends Phaser.Scene {
     input.on('pointerupoutside', up);
   }
 
+  /** 구경 중 — 슬라임 쓰다듬기와 건물 이름 보기만 */
+  private tapVisit(wx: number, wy: number) {
+    const sl = [...this.slimes.values()].sort((a, b) => b.img.depth - a.img.depth).find((v) => v.img.visible && !v.inside && this.hitImage(v.img, wx, wy, 2));
+    if (sl) {
+      sl.happy = 0.8;
+      const [x, y] = W(sl.fx, sl.fy);
+      this.fx.spawn(x, y - 24, texIcon('heart'), { vy: -22, max: 0.9 });
+      this.fx.text(x, y - 28, `${sl.s.name} Lv.${sl.s.level}`, SLIMES[sl.s.species].colors[0], { size: 10, dur: 1.6, rise: 10 });
+      this.app.sfx.play('wild');
+      return;
+    }
+    const bv = this.pickBuilding(wx, wy);
+    if (bv) {
+      const [x, y] = W(bv.inst.x + 0.5, bv.inst.y + 0.5);
+      this.fx.text(x, y - 30, `${BUILDINGS[bv.inst.type].name} Lv.${bv.inst.level}`, '#ffe9a8', { size: 10, dur: 1.6, rise: 10 });
+      this.app.sfx.play('click');
+    }
+  }
+
   private tap(px: number, py: number) {
     if (this.app.view !== 'planet') return;
     const [wx, wy] = this.toWorld(px, py);
+    if (this.app.visit) {
+      this.tapVisit(wx, wy);
+      return;
+    }
     // 0) 운석 조각
     for (const fv of this.frags.values()) {
       if (!fv.landed) continue;

@@ -1,5 +1,5 @@
 import { EventBus, type ToastMsg } from './events';
-import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, SAVE_VERSION, type GameState, type PlanetState } from './state';
+import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, SAVE_VERSION, type GameState, type PlanetState } from './state';
 import { PlanetManager, CENTER } from './managers/planet';
 import { BuildingManager } from './managers/buildings';
 import { ResourceManager } from './managers/resources';
@@ -15,6 +15,7 @@ import { AutomationManager } from './managers/automation';
 import { TerraManager } from './managers/terra';
 import { CosmosManager } from './managers/cosmos';
 import { PrestigeManager } from './managers/prestige';
+import { OnlineManager } from './managers/online';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -52,6 +53,7 @@ export class GameCore {
   readonly terra: TerraManager;
   readonly cosmos: CosmosManager;
   readonly prestige: PrestigeManager;
+  readonly online: OnlineManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -78,6 +80,7 @@ export class GameCore {
     this.terra = new TerraManager(this);
     this.cosmos = new CosmosManager(this);
     this.prestige = new PrestigeManager(this);
+    this.online = new OnlineManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
     this.cosmos.ensure();
     this.recomputeModifiers();
@@ -139,6 +142,7 @@ export class GameCore {
       market: emptyMarket(),
       cosmos: emptyCosmos(),
       meta: emptyMeta(),
+      online: emptyOnline(),
       challenge: null,
       story: 's1',
     };

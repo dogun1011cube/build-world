@@ -8,7 +8,7 @@ import type { TraitId, WeatherId } from '../data/life';
 import type { BossId, CivId } from '../data/cosmos';
 import type { ChallengeId, PerkId } from '../data/prestige';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface BuildingInst {
   id: number;
@@ -295,6 +295,24 @@ export interface GameState {
   challenge: ChallengeState | null;
   /** 불러온 뒤 보여 줄 컷신 */
   story: string | null;
+  /** 온라인 — 친구·선물 기록 (계정과 함께 클라우드에 저장) */
+  online: OnlineState;
+}
+
+export interface Friend {
+  uid: string;
+  name: string;
+  code: string;
+}
+
+export interface OnlineState {
+  /** 온라인 프로필을 공개했는지 */
+  joined: boolean;
+  /** 순위·친구에게 보이는 이름 */
+  name: string;
+  friends: Friend[];
+  /** 친구 uid → 마지막으로 선물한 날 (YYYY-MM-DD) */
+  gifted: Record<string, string>;
 }
 
 export interface MetaState {
@@ -318,6 +336,10 @@ export interface ChallengeState {
   start: number;
   done: boolean;
   failed: boolean;
+}
+
+export function emptyOnline(): OnlineState {
+  return { joined: false, name: '', friends: [], gifted: {} };
 }
 
 export function emptyMeta(): MetaState {

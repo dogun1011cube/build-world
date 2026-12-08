@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, type GameState, type CosmosState, type MetaState } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, type GameState, type CosmosState, type MetaState, type OnlineState } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -194,6 +194,7 @@ export class SaveManager {
           ? { id: s.challenge.id, start: num(s.challenge.start, 0), done: !!s.challenge.done, failed: !!s.challenge.failed }
           : null,
       story: typeof s.story === 'string' && STORIES[s.story] ? s.story : null,
+      online: validOnline(s.online),
     };
     for (const n of st.nodes) {
       if (n.civ && !CIVS[n.civ]) delete n.civ;
@@ -283,6 +284,23 @@ function validCosmos(v: any): CosmosState {
   out.raidIn = n(v.raidIn, -1, -1);
   out.raids = n(v.raids, 0, 0) | 0;
   out.last = v.last && typeof v.last.text === 'string' ? { won: !!v.last.won, text: v.last.text, t: n(v.last.t, 0) } : null;
+  return out;
+}
+
+function validOnline(v: any): OnlineState {
+  const out = emptyOnline();
+  if (!v || typeof v !== 'object') return out;
+  out.joined = !!v.joined;
+  out.name = typeof v.name === 'string' ? v.name.slice(0, 16) : '';
+  const seen = new Set<string>();
+  for (const f of arr<any>(v.friends)) {
+    if (!f || typeof f.uid !== 'string' || !f.uid || seen.has(f.uid) || out.friends.length >= 50) continue;
+    seen.add(f.uid);
+    out.friends.push({ uid: f.uid.slice(0, 128), name: typeof f.name === 'string' ? f.name.slice(0, 16) : '?', code: typeof f.code === 'string' ? f.code.slice(0, 8) : '' });
+  }
+  if (v.gifted && typeof v.gifted === 'object') {
+    for (const [k, d] of Object.entries(v.gifted)) if (typeof d === 'string' && seen.has(k)) out.gifted[k] = d.slice(0, 10);
+  }
   return out;
 }
 

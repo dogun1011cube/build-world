@@ -6,7 +6,20 @@ import type { CloudSync } from './cloud/sync';
 
 export type View = 'planet' | 'galaxy';
 
-export type AppEvent = 'view' | 'mode' | 'select' | 'selectNode' | 'focus' | 'panel' | 'hover';
+export type AppEvent = 'view' | 'mode' | 'select' | 'selectNode' | 'focus' | 'panel' | 'hover' | 'visit';
+
+/** 다른 사람의 행성을 구경하는 중 */
+export interface Visit {
+  /** 구경용 임시 코어 — 진행되지도 저장되지도 않음 */
+  core: GameCore;
+  uid: string;
+  name: string;
+  code: string;
+  stage: number;
+  score: number;
+  likes: number;
+  liked: boolean;
+}
 
 type H = (p?: any) => void;
 
@@ -24,6 +37,8 @@ export class App {
   game!: Phaser.Game;
   /** Firebase 로그인·클라우드 저장 */
   cloud!: CloudSync;
+  /** 친구 행성 구경 */
+  visit: Visit | null = null;
   private hs = new Map<AppEvent, Set<H>>();
 
   constructor(public core: GameCore, public sfx: Sfx) {}
@@ -43,6 +58,26 @@ export class App {
         console.error(`[app ${ev}]`, e);
       }
     }
+  }
+
+  /** 화면에 그릴 코어 — 구경 중이면 친구 행성 */
+  get viewCore(): GameCore {
+    return this.visit?.core ?? this.core;
+  }
+
+  startVisit(v: Visit) {
+    this.setView('planet');
+    this.cancelMode();
+    this.select(null);
+    this.visit = v;
+    this.emit('visit', v);
+  }
+
+  endVisit() {
+    if (!this.visit) return;
+    this.visit = null;
+    this.select(null);
+    this.emit('visit', null);
   }
 
   get building(): boolean {

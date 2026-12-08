@@ -12,6 +12,7 @@ import { accountError } from '../cloud/account';
 import { renderFacilities, type FacTab } from './facilities';
 import { renderMarket, type RuleDraft, type MarketSel } from './economy';
 import { renderSeeds, seedsTabVisible } from './prestige';
+import type { OnTab } from './online';
 import { CHALLENGES, type ChallengeId, type PerkId } from '../data/prestige';
 import { renderDiplo, diploAct } from './diplo';
 import { renderDecor } from './decor';
@@ -32,7 +33,7 @@ function resetText(secs: number): string {
   return h ? `${h}시간 ${m}분` : `${m}분`;
 }
 
-export type PanelId = 'build' | 'slimes' | 'facilities' | 'research' | 'civ' | 'explore' | 'achievements' | 'settings';
+export type PanelId = 'build' | 'slimes' | 'facilities' | 'research' | 'civ' | 'explore' | 'achievements' | 'online' | 'settings';
 
 const TITLES: Record<PanelId, [string, string]> = {
   build: ['건설', 'build'],
@@ -42,13 +43,14 @@ const TITLES: Record<PanelId, [string, string]> = {
   civ: ['문명', 'civ'],
   explore: ['탐사', 'explore'],
   achievements: ['미션 · 업적', 'trophy'],
+  online: ['친구 · 온라인', 'friends'],
   settings: ['설정', 'gear'],
 };
 
 export class Panels {
   current: PanelId | null = null;
   dirty = false;
-  private tab: Record<string, string> = { build: 'all', slimes: 'list', facilities: 'all', research: 'avail', civ: 'overview', explore: 'fleet', achievements: 'missions' };
+  private tab: Record<string, string> = { build: 'all', slimes: 'list', facilities: 'all', research: 'avail', civ: 'overview', explore: 'fleet', achievements: 'missions', online: 'friends' };
   /** 시설 현황: 모든 행성 보기 */
   private facAll = false;
   private ruleDraft: RuleDraft = { res: 'energy', op: 'below', pct: 25, action: 'pause', target: null };
@@ -80,6 +82,7 @@ export class Panels {
     if (this.current !== id) this.ui.app.sfx.play('open');
     this.current = id;
     this.el.classList.add('open');
+    if (id === 'online') this.ui.online.onShow(this.tab.online as OnTab);
     this.render(true);
     this.ui.updateDock();
     this.emitSpace();
@@ -176,6 +179,9 @@ export class Panels {
         break;
       case 'achievements':
         [tabs, content] = this.renderAchTabs();
+        break;
+      case 'online':
+        [tabs, content] = this.ui.online.render((pn, id, label, n) => this.tabBtn(pn, id, label, n));
         break;
       case 'settings':
         content = this.renderSettings();
@@ -816,6 +822,10 @@ export class Panels {
   }
 
   onInput(a: string, t: HTMLInputElement) {
+    if (a === 'onslime' || a === 'onwant') {
+      this.ui.online.onInput(a, t);
+      return;
+    }
     if (a !== 'set') return;
     const s = this.core.state.settings;
     const k = t.dataset.v!;
@@ -838,6 +848,7 @@ export class Panels {
         const [panel, id] = v.split(':');
         if (this.current !== panel) this.open(panel as PanelId);
         this.tab[panel] = id;
+        if (panel === 'online') this.ui.online.onShow(id as OnTab);
         sfx.play('click');
         this.render(true);
         return;
@@ -1142,6 +1153,7 @@ export class Panels {
         return;
       default:
         void el;
+        if (this.ui.online.act(a, v)) return;
         if (diploAct(core, app, a, v)) {
           if (a === 'cnode') this.close();
           else this.render(false);

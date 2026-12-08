@@ -129,7 +129,7 @@ export class Minimap {
     const show = this.app.view === 'planet' && !this.collapsed;
     this.el.style.display = this.app.view === 'planet' ? '' : 'none';
     if (!show) return;
-    const core = this.app.core;
+    const core = this.app.viewCore;
     const p = core.planets.active;
     const tiles = core.planets.tiles(p).filter((t) => t.d <= p.radius);
     if (!tiles.length) return;
@@ -221,7 +221,7 @@ export class Minimap {
     const [fx, fy] = this.T(e.clientX - r.left, e.clientY - r.top);
     const x = Math.floor(fx);
     const y = Math.floor(fy);
-    const core = this.app.core;
+    const core = this.app.viewCore;
     return { x, y, b: core.planets.buildingAt(core.planets.active, x, y) };
   }
 
@@ -241,7 +241,7 @@ export class Minimap {
 
   private onClick(e: MouseEvent) {
     const { x, y, b } = this.pick(e);
-    const core = this.app.core;
+    const core = this.app.viewCore;
     const p = core.planets.active;
     if (b && !this.app.building) {
       const s = BUILDINGS[b.type].size;

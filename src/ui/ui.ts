@@ -11,6 +11,7 @@ import { StoryPlayer } from './story';
 import { stageStory } from '../data/story';
 import { raidChip } from './diplo';
 import { challengeChip } from './prestige';
+import { OnlineHub } from './online';
 import { currentObjective } from '../core/objectives';
 import { iconURL, ICON_NAMES } from '../art/icons';
 import { esc, ic, slimeURL, costHTML } from './util';
@@ -52,6 +53,7 @@ export class UI {
   }
 
   story!: StoryPlayer;
+  online!: OnlineHub;
 
   /** 컷신 재생 — 본 이야기로 기록 */
   playStory(id: string, then?: () => void) {
@@ -98,6 +100,7 @@ export class UI {
       <section id="panel" class="frame"></section>
       <section id="info" class="frame"></section>
       <div id="buildbar" class="frame"></div>
+      <div id="visitbar" class="frame"></div>
       <div id="toasts"></div>
       <div id="modal"></div>
       <div id="tip" class="frame"></div>
@@ -107,6 +110,7 @@ export class UI {
     this.story = new StoryPlayer(ui, (n) => this.app.sfx.play(n as never));
     this.buildTopbar();
     this.buildDock();
+    this.online = new OnlineHub(this);
     this.panels = new Panels(this, $('#panel'));
     this.info = new InfoCard(this, $('#info'));
     this.minimap = new Minimap(this.app);
@@ -126,11 +130,27 @@ export class UI {
       if (this.tipTarget && !(e.relatedTarget instanceof Node && this.tipTarget.contains(e.relatedTarget))) this.hideTip();
     });
     // 패널 위에서의 휠/드래그가 게임으로 새지 않게
-    for (const id of ['#panel', '#info', '#modal', '#topbar', '#dock', '#hudLeft', '#hudRight', '#buildbar']) {
+    for (const id of ['#panel', '#info', '#modal', '#topbar', '#dock', '#hudLeft', '#hudRight', '#buildbar', '#visitbar']) {
       const el = $(id);
       el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
     }
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // 친구 행성 구경 — 내 화면의 메뉴를 숨기고 구경 막대를 보여 줌
+    this.app.on('visit', () => {
+      document.body.classList.toggle('visiting', !!this.app.visit);
+      this.panels.close();
+      this.updateVisitBar();
+      this.refresh();
+    });
+    setInterval(() => {
+      const uid = this.app.cloud?.account.user?.uid ?? '';
+      if (uid !== this.onlineUid) {
+        this.onlineUid = uid;
+        this.online.reset();
+        if (!uid && this.app.visit) this.app.endVisit();
+      }
+      this.online.tick();
+    }, 5000);
 
     const ev = this.core.events;
     ev.on('toast', (t: ToastMsg) => this.toast(t));
@@ -192,7 +212,17 @@ export class UI {
     }
   }
 
+  private onlineUid = '';
+
+  updateVisitBar() {
+    const el = $('#visitbar');
+    const h = this.online.visitBar();
+    el.style.display = h ? '' : 'none';
+    if (h && el.innerHTML !== h) el.innerHTML = h;
+  }
+
   refresh() {
+    this.updateVisitBar();
     this.updateTopbar();
     this.updateHudLeft();
     this.updateHudRight();
@@ -336,6 +366,7 @@ export class UI {
       { id: 'civ', icon: 'civ', label: '문명', unlocked: true },
       { id: 'explore', icon: 'explore', label: '탐사', unlocked: st.stage >= 5, why: '우주 문명(5단계)에서 열려요' },
       { id: 'achievements', icon: 'trophy', label: '미션', unlocked: true },
+      { id: 'online', icon: 'friends', label: '친구', unlocked: true },
       { id: 'settings', icon: 'gear', label: '설정', unlocked: true },
     ];
   }
@@ -375,6 +406,7 @@ export class UI {
     set('facilities', shortageCount(this.core));
     set('explore', st.stage >= 5 ? this.core.exploration.idleShips().length : 0);
     set('achievements', this.core.missions.claimable() + st.pendingEvents.length, true);
+    set('online', this.online?.unread() ?? 0, true);
   }
 
   private affordableTechs(): number {
@@ -685,6 +717,11 @@ export class UI {
   private onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
+    if (this.app.visit) {
+      if (k === 'escape' && !this.modalCur) this.app.endVisit();
+      else if (k === 'escape') this.closeModal();
+      return;
+    }
     if (k === 'escape') {
       if (this.modalCur) this.closeModal();
       else if (this.app.cancelMode()) void 0;
@@ -730,6 +767,10 @@ export class UI {
     const a = el.dataset.a!;
     const v = el.dataset.v ?? '';
     // 모달
+    if (el.closest('#visitbar')) {
+      this.online.act(a, v);
+      return;
+    }
     if (this.modalCur && el.closest('#modal')) {
       const close = a === 'mclose' || this.modalCur.onAction?.(a, v) !== false;
       if (close) {

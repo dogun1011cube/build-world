@@ -10,6 +10,7 @@ import { facilityRows } from '../src/ui/facilities';
 import { DAY_LEN, NIGHT_START, MASTERY } from '../src/data/life';
 import { dayKey, weekKey } from '../src/core/managers/missions';
 import { MARKET_FEE } from '../src/core/managers/market';
+import { OnlineManager, friendCode, normalizeCode, cleanName, todayKey } from '../src/core/managers/online';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -863,6 +864,96 @@ describe('core', () => {
     expect(old.meta.seeds).toBe(0);
     expect(old.challenge).toBeNull();
     expect(old.story).toBeNull();
+  });
+
+  it('online: score, planet snapshot, visit state, gifts and slime trades', () => {
+    const core = new GameCore(GameCore.newState(61));
+    const st = core.state;
+    const on = core.online;
+    // 친구 코드는 uid로 정해지고 헷갈리는 글자가 없음
+    const code = friendCode('abcDEF123');
+    expect(code).toHaveLength(8);
+    expect(friendCode('abcDEF123')).toBe(code);
+    expect(friendCode('abcDEF124')).not.toBe(code);
+    expect(code).not.toMatch(/[01OIL]/);
+    expect(normalizeCode(' ab-cd ef gh ')).toBe('ABCDEFGH');
+    expect(cleanName('  <b>슬라임왕국의 위대한 왕</b>  ')).toBe('b슬라임왕국의 위대한 ');
+    // 점수
+    const s0 = on.score();
+    expect(s0).toBeGreaterThanOrEqual(1000);
+    st.stage = 3;
+    st.techs.push('slimeology');
+    expect(on.score()).toBe(s0 + 2000 + 25);
+    // 행성 모습
+    const home = core.planets.home();
+    for (const r of Object.keys(st.resources) as (keyof typeof st.resources)[]) st.resources[r] = 1e6;
+    const spot = findSpot(core, 'forager')!;
+    const b = core.buildings.place('forager', spot.x, spot.y, { free: true, instant: true })!;
+    core.slimes.create('mineral', home, { announce: false });
+    const s1 = core.slimes.create('botanical', home, { announce: false });
+    s1.evo = 1;
+    home.edits['5'] = 'r';
+    const snap = on.snapshot();
+    expect(snap.b.some((x) => x[0] === 'forager' && x[1] === b.x && x[2] === b.y)).toBe(true);
+    expect(snap.s).toHaveLength(st.slimes.length);
+    expect(snap.edits['5']).toBe('r');
+    // 네트워크를 거친 것처럼 문자열로 → 검증 → 구경용 상태
+    const back = OnlineManager.validSnap(JSON.parse(JSON.stringify(snap)))!;
+    expect(back).not.toBeNull();
+    expect(OnlineManager.validSnap({ v: 2 })).toBeNull();
+    expect(OnlineManager.validSnap({ ...snap, b: [['nope', 1, 1, 1, 1], ...snap.b] })!.b).toHaveLength(snap.b.length);
+    const vs = OnlineManager.visitState(back, st);
+    const vc = new GameCore(vs);
+    expect(vc.planets.home().buildings.length).toBe(home.buildings.length);
+    expect(vc.state.slimes.map((x) => x.species).sort()).toEqual(st.slimes.map((x) => x.species).sort());
+    expect(vc.state.slimes.find((x) => x.species === 'botanical')!.evo).toBe(1);
+    expect(vc.state.online.friends).toHaveLength(0);
+    expect(vc.state.settings.autosave).toBe(false);
+    // 원래 상태는 그대로
+    expect(st.planets[0]).toBe(home);
+    // 친구와 선물
+    expect(on.addFriend('u2', '친구둘', 'ABCDEFGH')).toBeNull();
+    expect(on.addFriend('u2', '친구둘', 'ABCDEFGH')).toBe('이미 친구예요');
+    expect(st.achievements).toContain('friendly');
+    expect(on.canGift('u2', '2026-01-01')).toBe(true);
+    on.markGift('u2', '2026-01-01');
+    expect(on.canGift('u2', '2026-01-01')).toBe(false);
+    expect(on.canGift('u2', '2026-01-02')).toBe(true);
+    expect(todayKey(new Date(2026, 0, 5))).toBe('2026-01-05');
+    st.resources.gel = 0;
+    const got = on.receiveGift('gel');
+    expect(got.gel).toBe(40 * 8);
+    expect(st.resources.gel).toBe(320);
+    // 슬라임 교환 — 보내면 사라지고, 돌아오면 다시 생김
+    const n0 = st.slimes.length;
+    const g = on.packSlime(s1.id)!;
+    expect(g.species).toBe('botanical');
+    expect(st.slimes.length).toBe(n0 - 1);
+    const r = on.unpackSlime(g, '친구둘')!;
+    expect(r.species).toBe('botanical');
+    expect(r.evo).toBe(1);
+    expect(st.slimes.length).toBe(n0);
+    expect(st.stats.slimeTrades).toBe(1);
+    expect(on.unpackSlime({ species: 'dragon??' }, 'x')).toBeNull();
+    expect(OnlineManager.validGift({ species: 'mineral', level: 999, evo: 9, trait: 'nope' })).toEqual({ species: 'mineral', name: '광물 슬라임', level: 60, evo: 2, trait: 'curious' });
+    // 마지막 슬라임은 못 보냄
+    while (st.slimes.length > 1) core.slimes.remove(st.slimes[0].id, true);
+    expect(on.slimeError(st.slimes[0].id)).toBe('마지막 슬라임은 보낼 수 없어요');
+    expect(on.packSlime(st.slimes[0].id)).toBeNull();
+    // 세이브에 친구 목록이 남고, 예전 세이브는 빈 온라인 상태
+    st.online.joined = true;
+    st.online.name = '테스터';
+    const loaded = SaveManager.parse(SaveManager.serialize(st))!;
+    expect(loaded.online.friends[0].uid).toBe('u2');
+    expect(loaded.online.gifted.u2).toBe('2026-01-01');
+    expect(loaded.online.name).toBe('테스터');
+    const raw = JSON.parse(SaveManager.serialize(GameCore.newState(62)));
+    delete raw.state.online;
+    expect(SaveManager.parse(JSON.stringify(raw))!.online).toEqual({ joined: false, name: '', friends: [], gifted: {} });
+    // 새로운 시작에도 친구는 남음
+    st.stage = 6;
+    const next = core.prestige.makeNextState(null, 5);
+    expect(next.online.friends).toHaveLength(1);
   });
 
   it('rejects corrupted saves gracefully', () => {

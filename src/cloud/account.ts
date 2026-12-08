@@ -40,7 +40,7 @@ export interface CloudSave {
   stage: number;
 }
 
-interface FB {
+export interface FB {
   app: FirebaseApp;
   auth: Auth;
   db: Firestore;
@@ -90,14 +90,21 @@ export class Account {
     return () => this.hs.delete(h);
   }
 
-  private fb(): Promise<FB> {
+  /** Firebase SDK (처음 쓸 때 불러옴) */
+  fb(): Promise<FB> {
     if (!this.configured) return Promise.reject(new Error('Firebase가 설정되지 않았어요'));
     this.fbP ??= (async () => {
       const [{ initializeApp }, authMod, fsMod] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
-      const app = initializeApp(CONFIG);
+      const emu = import.meta.env.DEV && new URLSearchParams(location.search).has('emu');
+      const app = initializeApp(emu ? { ...CONFIG, projectId: 'demo-bw' } : CONFIG);
       const auth = authMod.getAuth(app);
       auth.languageCode = 'ko';
       const db = fsMod.getFirestore(app);
+      // 개발 서버에서 ?emu=1 — 로컬 Firebase 에뮬레이터 사용 (실제 계정을 만들지 않고 시험). 배포 빌드에서는 빠짐
+      if (emu) {
+        authMod.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+        fsMod.connectFirestoreEmulator(db, '127.0.0.1', 8085);
+      }
       return { app, auth, db, authMod, fsMod };
     })();
     return this.fbP;

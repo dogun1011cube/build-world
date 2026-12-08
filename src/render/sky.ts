@@ -52,6 +52,10 @@ export class SkyScene extends Phaser.Scene {
         this.refreshMegas();
       }),
       this.app.on('view', () => this.layout()),
+      this.app.on('visit', () => {
+        this.refreshPlanets();
+        this.refreshMegas();
+      }),
     );
     this.scale.on('resize', () => {
       this.resizeTimer = 0.25;
@@ -65,7 +69,7 @@ export class SkyScene extends Phaser.Scene {
     const key = `starfield:${w}x${h}`;
     if (key === this.fieldKey) return;
     const old = this.fieldKey;
-    texCanvas(key, () => drawStarfield(w, h, this.app.core.state.seed));
+    texCanvas(key, () => drawStarfield(w, h, this.app.viewCore.state.seed));
     this.field?.destroy();
     this.field = this.add.image(-40, -40, key).setOrigin(0, 0).setScale(2).setDepth(0);
     this.fieldKey = key;
@@ -99,7 +103,7 @@ export class SkyScene extends Phaser.Scene {
   refreshPlanets() {
     for (const p of this.planetsLayer) p.img.destroy();
     this.planetsLayer = [];
-    const st = this.app.core.state;
+    const st = this.app.viewCore.state;
     const others = st.planets.filter((p) => p.id !== st.activePlanet).slice(0, 5);
     const w = this.scale.width;
     const h = this.scale.height;
@@ -116,7 +120,7 @@ export class SkyScene extends Phaser.Scene {
   }
 
   refreshMegas() {
-    const core = this.app.core;
+    const core = this.app.viewCore;
     for (const m of this.megas.values()) m.destroy();
     for (const m of this.megaGlow.values()) m.destroy();
     this.megas.clear();
@@ -214,14 +218,14 @@ export class SkyScene extends Phaser.Scene {
         this.refreshPlanets();
       }
     }
-    const reduce = this.app.core.state.settings.reduceMotion;
+    const reduce = this.app.viewCore.state.settings.reduceMotion;
     for (const t of this.twinkles) t.img.setAlpha(0.35 + 0.65 * Math.abs(Math.sin(this.tt * t.sp + t.ph)));
     for (const p of this.planetsLayer) p.img.y = p.y + (reduce ? 0 : Math.sin(this.tt * 0.3 + p.ph) * 3);
     const gate = this.megas.get('stellarGate');
     if (gate && !reduce) gate.rotation = Math.sin(this.tt * 0.2) * 0.05;
     for (const g of this.megaGlow.values()) g.setAlpha(0.35 + Math.sin(this.tt * 1.5) * 0.12);
     // 밤·날씨
-    const core = this.app.core;
+    const core = this.app.viewCore;
     const dark = core.life.darkness();
     const wx = core.life.weather(core.planets.active).id;
     const planetView = this.app.view === 'planet';
@@ -253,7 +257,7 @@ export class SkyScene extends Phaser.Scene {
       }
     }
     // 항로 위를 오가는 화물선 (행성간 문명부터)
-    const st = this.app.core.state;
+    const st = this.app.viewCore.state;
     this.shipT -= dt;
     if (this.shipT <= 0 && this.app.view === 'planet' && !reduce && (st.routes.length > 0 || st.ships.length > 0)) {
       this.shipT = 6 + Math.random() * 10;

@@ -183,6 +183,7 @@ export class PrestigeManager {
     next.discovered = [...cur.discovered];
     next.achievements = [...cur.achievements];
     next.seenHints = [...cur.seenHints];
+    next.online = JSON.parse(JSON.stringify(cur.online));
     next.story = 'prestige';
     next.stats.rebirths = next.meta.runs;
     next.history = [{ t: 0, text: `별의 씨앗이 새로운 섬에 떨어졌습니다. (${next.meta.runs}번째 시작)` }];

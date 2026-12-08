@@ -1,12 +1,70 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+
     // 각 사용자는 자기 저장(saves/{자기 uid})만 읽고 쓸 수 있음
     match /saves/{uid} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow write: if request.auth != null && request.auth.uid == uid
+      allow read, delete: if signedIn() && me() == uid;
+      allow write: if signedIn() && me() == uid
         && request.resource.data.data is string
         && request.resource.data.data.size() < 900000;
+    }
+
+    // 공개 프로필 — 로그인한 사람은 누구나 읽고(순위·친구 찾기·행성 구경), 쓰기는 본인만
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 24
+        && request.resource.data.code is string && request.resource.data.code.size() == 8
+        && request.resource.data.score is number
+        && request.resource.data.seeds is number
+        && request.resource.data.beauty is number
+        && request.resource.data.snap is string && request.resource.data.snap.size() < 200000;
+
+      // 좋아요 — 문서 id가 누른 사람 uid라서 한 사람당 하나, 자기 자신에게는 못 누름
+      match /likes/{from} {
+        allow read: if signedIn();
+        allow create: if signedIn() && me() == from && from != uid
+          && request.resource.data.keys().hasOnly(['t', 'name']);
+        allow delete: if signedIn() && me() == from;
+      }
+    }
+
+    // 선물 — 보낸 사람·받는 사람만 볼 수 있고, 받는 사람이 열면(삭제) 끝
+    match /gifts/{id} {
+      // 없는 문서(이미 열었거나 정리한 것)를 확인할 때는 resource가 null — 새는 정보가 없으므로 허용
+      allow read: if signedIn() && (resource == null || resource.data.to == me() || resource.data.from == me());
+      allow create: if signedIn()
+        && request.resource.data.from == me()
+        && request.resource.data.to is string && request.resource.data.to != me()
+        && request.resource.data.kind in ['minerals', 'bio', 'energy', 'gel', 'research']
+        && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 24
+        && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 'kind', 't']);
+      allow delete: if signedIn() && resource.data.to == me();
+    }
+
+    // 슬라임 교환 — 보낸 사람이 만들고, 받는 사람은 열려 있을 때 한 번만 답하고,
+    // 보낸 사람이 정리(삭제)함
+    match /trades/{id} {
+      // 없는 문서(이미 열었거나 정리한 것)를 확인할 때는 resource가 null — 새는 정보가 없으므로 허용
+      allow read: if signedIn() && (resource == null || resource.data.to == me() || resource.data.from == me());
+      allow create: if signedIn()
+        && request.resource.data.from == me()
+        && request.resource.data.to is string && request.resource.data.to != me()
+        && request.resource.data.status == 'open'
+        && request.resource.data.slime is map
+        && request.resource.data.back == null
+        && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 24
+        && request.resource.data.toName is string && request.resource.data.toName.size() <= 24;
+      allow update: if signedIn()
+        && resource.data.to == me()
+        && resource.data.status == 'open'
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'back']);
+      allow delete: if signedIn() && resource.data.from == me();
     }
   }
 }
