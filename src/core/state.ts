@@ -3,8 +3,10 @@ import type { BuildingId, ShipId } from '../data/buildings';
 import type { SlimeId } from '../data/slimes';
 import type { BiomeId, NodeKind, SpecId, StationKind } from '../data/planets';
 import type { MegaId } from '../data/research';
+import type { Affinity } from '../data/slimes';
+import type { TraitId, WeatherId } from '../data/life';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface BuildingInst {
   id: number;
@@ -46,6 +48,40 @@ export interface SlimeInst {
   planet: string;
   building: number | null;
   born: number;
+  /** 성격 */
+  trait: TraitId;
+  /** 기분 0~100 */
+  mood: number;
+  /** 일한 시간(초) — 성향별 숙련도 */
+  jobs: Partial<Record<Affinity, number>>;
+}
+
+export interface WeatherState {
+  id: WeatherId;
+  /** 이 날씨가 끝나는 게임 시각 */
+  until: number;
+}
+
+export interface MissionInst {
+  id: string;
+  need: number;
+  /** 미션을 받은 시점의 통계값 */
+  base: number;
+  claimed: boolean;
+}
+
+export interface MissionState {
+  day: string;
+  week: string;
+  daily: MissionInst[];
+  weekly: MissionInst[];
+}
+
+export interface PendingEvent {
+  id: number;
+  event: string;
+  node: string;
+  ring: number;
 }
 
 export interface GalaxyNode {
@@ -146,6 +182,15 @@ export interface GameState {
   seenHints: string[];
   /** 지금까지 쌓은 문명 진화 기록 */
   history: { t: number; text: string }[];
+  /** 행성별 날씨 */
+  weather: Record<string, WeatherState>;
+  missions: MissionState;
+  /** 선택을 기다리는 탐사 사건 */
+  pendingEvents: PendingEvent[];
+}
+
+export function emptyMissions(): MissionState {
+  return { day: '', week: '', daily: [], weekly: [] };
 }
 
 export function defaultSettings(): Settings {

@@ -1,4 +1,5 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, type GameState } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, type GameState } from './state';
+import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
 import { SLIMES } from '../data/slimes';
@@ -57,6 +58,7 @@ export class SaveManager {
   static migrate(state: any, version: number): any {
     // v1이 첫 공개 형식 — 이후 버전이 생기면 여기에 단계별 변환을 추가합니다.
     if (version < 1) state.version = 1;
+    // v2: 날씨·미션·탐사 사건, 슬라임 성격·기분·숙련도 — 빈 값은 validate가 채움
     return state;
   }
 
@@ -97,6 +99,12 @@ export class SaveManager {
       x.evo = num(x.evo, 0, 0, 2) | 0;
       x.building = typeof x.building === 'number' && buildingIds.has(x.building) ? x.building : null;
       x.born = num(x.born, 0);
+      // v2: 성격·기분·숙련도 — 예전 세이브의 슬라임은 id로 정해진 성격을 받음
+      x.trait = TRAITS[x.trait as keyof typeof TRAITS] ? x.trait : TRAIT_ORDER[(x.id * 7 + 3) % TRAIT_ORDER.length];
+      x.mood = num(x.mood, 70, 0, 100);
+      const jobs: Record<string, number> = {};
+      if (x.jobs && typeof x.jobs === 'object') for (const [k, v] of Object.entries(x.jobs)) if (typeof v === 'number' && isFinite(v) && v > 0) jobs[k] = v;
+      x.jobs = jobs;
     }
     // 건물-슬라임 배치 일관성 복구
     const slimeIds = new Set(slimes.map((x: any) => x.id));
@@ -106,8 +114,19 @@ export class SaveManager {
       const owner = planets.flatMap((p) => p.buildings).find((b: any) => b.id === x.building);
       if (!owner || !owner.slimes.includes(x.id)) x.building = null;
     }
+    const weather: GameState['weather'] = {};
+    if (s.weather && typeof s.weather === 'object') {
+      for (const [k, w] of Object.entries<any>(s.weather)) if (planetIds.has(k) && w && WEATHERS[w.id as keyof typeof WEATHERS]) weather[k] = { id: w.id, until: num(w.until, 0) };
+    }
+    const mi = s.missions && typeof s.missions === 'object' ? s.missions : emptyMissions();
+    const mlist = (v: unknown) => arr<any>(v).filter((m) => m && typeof m.id === 'string').map((m) => ({ id: m.id, need: num(m.need, 1, 1), base: num(m.base, 0), claimed: !!m.claimed }));
+    const missions = { day: typeof mi.day === 'string' ? mi.day : '', week: typeof mi.week === 'string' ? mi.week : '', daily: mlist(mi.daily), weekly: mlist(mi.weekly) };
+    const pendingEvents = arr<any>(s.pendingEvents)
+      .filter((e) => e && typeof e.id === 'number' && EXP_EVENTS.some((d) => d.id === e.event))
+      .map((e) => ({ id: e.id, event: e.event, node: typeof e.node === 'string' ? e.node : '', ring: num(e.ring, 1, 1, 10) }))
+      .slice(0, 3);
     const st: GameState = {
-      version: 1,
+      version: SAVE_VERSION,
       seed: num(s.seed, 12345) | 0,
       created: num(s.created, Date.now()),
       lastSaved: num(s.lastSaved, Date.now()),
@@ -134,9 +153,12 @@ export class SaveManager {
       settings: { ...defaultSettings(), ...(typeof s.settings === 'object' ? s.settings : {}) },
       seenHints: arr<string>(s.seenHints),
       history: arr<any>(s.history),
+      weather,
+      missions,
+      pendingEvents,
     };
     // nextId가 기존 id보다 커야 함
-    const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id));
+    const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id), ...pendingEvents.map((e) => e.id));
     st.nextId = Math.max(st.nextId, maxId + 1);
     for (const d of slimes.map((x: any) => x.species)) if (!st.discovered.includes(d)) st.discovered.push(d);
     // 탐사 중인 우주선 상태 정합성

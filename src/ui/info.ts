@@ -7,6 +7,7 @@ import { BIOMES, NODE_KIND_NAMES, NODE_KIND_DESC, STATIONS, SPECIALIZATIONS, typ
 import { RESOURCES, fmt, fmtTime, type ResourceId } from '../data/resources';
 import { esc, ic, morph, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, planetURL } from './util';
 import { slimeContribution } from '../core/managers/resources';
+import { TRAITS, moodTier } from '../data/life';
 
 /** 선택한 건물 / 은하 노드의 정보 카드 */
 export class InfoCard {
@@ -112,13 +113,15 @@ export class InfoCard {
       for (const sid of b.slimes) {
         const s = core.slimes.get(sid);
         if (!s) continue;
-        body += `<div class="row" style="justify-content:space-between;padding:2px 0"><span class="row" style="gap:6px"><img src="${slimeURL(s.species, s.evo, 1)}" width="34" height="36" alt=""><span>${esc(s.name)} <span class="meta">Lv.${s.level}</span></span></span><span class="row" style="gap:6px"><span class="tag g">${pct(slimeContribution(s, def.affinity))}</span><button class="btn small" data-a="iunassign" data-v="${s.id}">빼기</button></span></div>`;
+        const mt = moodTier(s.mood);
+        const v = slimeContribution(s, def.affinity) * core.life.workMult(s, def.affinity, p, b.slimes.length - 1);
+        body += `<div class="row" style="justify-content:space-between;padding:2px 0"><span class="row" style="gap:6px"><img src="${slimeURL(s.species, s.evo, 1)}" width="34" height="36" alt=""><span>${esc(s.name)} <span class="meta">Lv.${s.level}</span><br><span class="meta" style="color:${TRAITS[s.trait].color}">${TRAITS[s.trait].name}</span> <span class="meta" style="color:${mt.color}">기분 ${mt.name}</span></span></span><span class="row" style="gap:6px"><span class="tag g">${pct(v)}</span><button class="btn small" data-a="iunassign" data-v="${s.id}">빼기</button></span></div>`;
       }
       if (b.slimes.length < slots) {
         const idle = core.slimes
           .on(p)
           .filter((s) => s.building !== b.id)
-          .map((s) => ({ s, v: slimeContribution(s, def.affinity) }))
+          .map((s) => ({ s, v: slimeContribution(s, def.affinity) * core.life.workMult(s, def.affinity, p, b.slimes.length) }))
           .sort((x, y) => (x.s.building === null ? 0 : 1) - (y.s.building === null ? 0 : 1) || y.v - x.v);
         if (this.picking) {
           body += idle.length

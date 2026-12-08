@@ -27,7 +27,15 @@ export type GameEvent =
   | 'settings'
   | 'select'
   | 'buildMode'
-  | 'discovery';
+  | 'discovery'
+  | 'weather'
+  | 'daynight'
+  | 'slimePlay'
+  | 'snack'
+  | 'fragment'
+  | 'expEvent'
+  | 'expEventDone'
+  | 'missions';
 
 type Handler = (payload?: any) => void;
 

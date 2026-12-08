@@ -132,6 +132,11 @@ button:disabled { cursor: not-allowed; }
 .stagechip .prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--turq), var(--cyan)); }
 .stagechip.ready { animation: readyglow 1.2s infinite; }
 @keyframes readyglow { 50% { filter: brightness(1.35) drop-shadow(0 0 6px rgba(255, 213, 106, 0.6)); } }
+.wxchip { padding: 5px 10px 6px; font-size: 11px; display: flex; gap: 6px; align-items: center; align-self: flex-start; cursor: help; }
+.wxchip img { width: 14px; height: 14px; image-rendering: pixelated; }
+.wxchip .clk { color: var(--gold); font-family: var(--font-s); }
+.wxchip .meta { color: var(--dim); font-size: 10px; }
+.wxchip .sep { width: 1px; height: 12px; background: rgba(255, 255, 255, 0.15); margin: 0 2px; }
 .objective { padding: 7px 11px 9px; font-size: 11px; line-height: 1.5; cursor: pointer; display: flex; gap: 8px; align-items: flex-start; }
 .objective .tag { color: var(--gold); white-space: nowrap; }
 .objective.done { animation: objdone 0.6s; }
@@ -278,6 +283,17 @@ button:disabled { cursor: not-allowed; }
 .scard .job { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; }
 .scard .rar { position: absolute; top: 4px; left: 5px; font-size: 9px; }
 .scard.sel { box-shadow: inset 0 0 0 2px var(--gold); }
+.scard .trt { font-size: 9px; font-family: var(--font-s); margin-top: 1px; }
+.mbar { height: 3px; background: rgba(255, 255, 255, 0.08); margin: 4px 6px 0; box-shadow: 0 0 0 1px var(--out); }
+.mbar i { display: block; height: 100%; }
+.mbar.big { height: 5px; margin: 3px 0 6px; }
+.card.mission.ready { box-shadow: inset 0 0 0 2px var(--gold); }
+.card.mission.claimed { opacity: 0.6; }
+.card.ready { box-shadow: inset 0 0 0 2px var(--gold); }
+.evchoices { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; }
+.evchoices .evchoice { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 9px 12px; width: 100%; }
+.evchoices .evchoice .meta { font-size: 10px; opacity: 0.85; }
+.evchoices .evchoice .costs { margin: 0; }
 .scard canvas { image-rendering: pixelated; }
 .stars { color: var(--gold); letter-spacing: -1px; }
 .dex { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 5px; }
@@ -401,6 +417,7 @@ textarea { width: 100%; height: 90px; background: #0a1020; color: var(--ink); bo
   .stagechip { padding: 6px 9px 8px; }
   .stagechip .prog { width: 120px; }
   .objective { font-size: 10px; padding: 6px 9px 7px; }
+  .wxchip { font-size: 10px; padding: 4px 8px 5px; }
   #hudRight { top: calc(var(--top-h) + 6px + var(--safe-t)); right: 4px; }
   .viewtoggle button span { display: none; }
   #dock { left: 4px; right: 4px; transform: none; justify-content: space-around; bottom: calc(4px + var(--safe-b)); padding: 3px; }

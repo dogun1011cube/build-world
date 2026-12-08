@@ -7,6 +7,8 @@ import { GRID } from '../src/core/managers/planet';
 import { STAGES } from '../src/data/planets';
 import { maxAssignment } from '../src/core/assign';
 import { facilityRows } from '../src/ui/facilities';
+import { DAY_LEN, NIGHT_START, MASTERY } from '../src/data/life';
+import { dayKey, weekKey } from '../src/core/managers/missions';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -249,6 +251,157 @@ describe('core', () => {
     // 광물이 가득 차면 채굴장은 '저장 가득'
     core.state.resources.minerals = core.res.cap('minerals');
     expect(facilityRows(core, [p]).find((r) => r.b.id === ids.miningPit)!.status).toBe('full');
+  });
+
+  it('day and night cycle changes production', () => {
+    const core = new GameCore(GameCore.newState(11));
+    const p = core.planets.active;
+    core.life.setWeather(p, 'clear', 9999);
+    core.state.time = DAY_LEN * 0.3;
+    expect(core.life.isNight()).toBe(false);
+    const dayBio = core.res.localMult(p, 'bio');
+    const dayRes = core.res.localMult(p, 'research');
+    core.state.time = DAY_LEN * (NIGHT_START + 0.1);
+    expect(core.life.isNight()).toBe(true);
+    expect(core.life.darkness()).toBe(1);
+    expect(core.res.localMult(p, 'research')).toBeGreaterThan(dayRes);
+    expect(core.res.localMult(p, 'bio')).toBeLessThan(dayBio);
+  });
+
+  it('weather affects resources and changes over time', () => {
+    const core = new GameCore(GameCore.newState(12));
+    const p = core.planets.active;
+    core.state.time = DAY_LEN * 0.3;
+    core.life.setWeather(p, 'clear', 5);
+    const bio = core.res.localMult(p, 'bio');
+    core.life.setWeather(p, 'rain', 5);
+    expect(core.res.localMult(p, 'bio')).toBeCloseTo(bio * 1.25 / 1, 1);
+    // 시간이 지나면 다른 날씨로 바뀜 (밤 전용 날씨는 낮에 오지 않음)
+    const seen = new Set<string>();
+    for (let i = 0; i < 3000; i++) {
+      core.step(1, true);
+      seen.add(core.life.weather(p).id);
+      if (!core.life.isNight()) expect(['aurora', 'meteor']).not.toContain(core.life.weather(p).id);
+    }
+    expect(seen.size).toBeGreaterThan(2);
+  });
+
+  it('slimes get traits, mood and mastery that affect work', () => {
+    const core = new GameCore(GameCore.newState(13));
+    const s = core.state.slimes[0];
+    expect(s.trait).toBeTruthy();
+    expect(s.mood).toBeGreaterThan(0);
+    const p = core.planets.active;
+    s.trait = 'diligent';
+    s.mood = 90;
+    const happy = core.life.workMult(s, 'mining', p);
+    s.mood = 10;
+    const tired = core.life.workMult(s, 'mining', p);
+    expect(happy).toBeGreaterThan(tired);
+    s.mood = 60;
+    const base = core.life.workMult(s, 'mining', p);
+    s.jobs.mining = MASTERY[3].secs + 1;
+    expect(core.life.mastery(s, 'mining')).toBe(3);
+    expect(core.life.workMult(s, 'mining', p)).toBeCloseTo(base * (1 + MASTERY[3].bonus), 5);
+    // 일하면 지치지만 바닥(40) 아래로는 떨어지지 않음, 쉬면 회복
+    const spot = findSpot(core, 'forager')!;
+    const b = core.buildings.place('forager', spot.x, spot.y)!;
+    b.progress = 1;
+    core.life.setWeather(p, 'clear', 99999);
+    core.slimes.assign(s.id, b.id);
+    s.mood = 70;
+    for (let i = 0; i < 6000; i++) core.step(1, true);
+    expect(s.mood).toBeGreaterThanOrEqual(40);
+    expect(s.mood).toBeLessThan(70);
+    expect(s.jobs.gather ?? 0).toBeGreaterThan(5000);
+    core.slimes.assign(s.id, null);
+    for (let i = 0; i < 1000; i++) core.step(1, true);
+    expect(s.mood).toBeGreaterThan(80);
+    // 간식
+    s.mood = 30;
+    core.state.resources.bio = 100;
+    expect(core.life.snack(s.id)).toBe(true);
+    expect(s.mood).toBeGreaterThanOrEqual(55);
+    expect(core.state.stats.snacks).toBe(1);
+  });
+
+  it('old saves without the new fields still load', () => {
+    const core = new GameCore(GameCore.newState(14));
+    const raw = JSON.parse(SaveManager.serialize(core.state));
+    raw.v = 1;
+    delete raw.state.weather;
+    delete raw.state.missions;
+    delete raw.state.pendingEvents;
+    for (const s of raw.state.slimes) {
+      delete s.trait;
+      delete s.mood;
+      delete s.jobs;
+    }
+    const st = SaveManager.parse(JSON.stringify(raw))!;
+    expect(st).not.toBeNull();
+    expect(st.slimes[0].trait).toBeTruthy();
+    expect(st.slimes[0].mood).toBe(70);
+    expect(st.slimes[0].jobs).toEqual({});
+    expect(st.pendingEvents).toEqual([]);
+    expect(st.missions.daily).toEqual([]);
+    const c2 = new GameCore(st);
+    c2.step(1);
+    expect(c2.state.missions.daily.length).toBe(3);
+  });
+
+  it('daily and weekly missions track progress and pay out', () => {
+    const core = new GameCore(GameCore.newState(15));
+    const d = new Date(2026, 11, 8, 10);
+    core.missions.refresh(d);
+    expect(core.state.missions.day).toBe(dayKey(d));
+    expect(core.state.missions.week).toBe(weekKey(d));
+    expect(weekKey(new Date(2026, 11, 13))).toBe(weekKey(d));
+    expect(weekKey(new Date(2026, 11, 14))).not.toBe(weekKey(d));
+    const m = core.state.missions.daily[0];
+    const def = core.missions.def(m)!;
+    expect(core.missions.done(m)).toBe(false);
+    core.state.stats[def.stat] = (core.state.stats[def.stat] ?? 0) + m.need;
+    expect(core.missions.done(m)).toBe(true);
+    expect(core.missions.claimable()).toBeGreaterThanOrEqual(1);
+    const gel = core.res.get('gel');
+    expect(core.missions.claim(false, 0)).not.toBeNull();
+    expect(core.res.get('gel')).toBeGreaterThan(gel);
+    expect(core.missions.claim(false, 0)).toBeNull();
+    // 같은 날 다시 refresh해도 미션은 그대로
+    expect(core.missions.refresh(new Date(2026, 11, 8, 23))).toBe(false);
+    expect(core.missions.refresh(new Date(2026, 11, 9, 1))).toBe(true);
+  });
+
+  it('expedition events offer choices with outcomes', () => {
+    const core = new GameCore(GameCore.newState(16));
+    core.state.pendingEvents.push({ id: core.nextId(), event: 'signal', node: core.state.nodes[1].id, ring: 1 });
+    const pe = core.state.pendingEvents[0];
+    const r = core.life.resolveEvent(pe.id, 1)!;
+    expect(r).not.toBeNull();
+    expect(r.gains.research).toBe(120);
+    expect(core.state.pendingEvents.length).toBe(0);
+    // 비용이 모자라면 사건이 그대로 남음
+    core.state.pendingEvents.push({ id: core.nextId(), event: 'merchant', node: core.state.nodes[1].id, ring: 2 });
+    core.state.resources.minerals = 0;
+    expect(core.life.resolveEvent(core.state.pendingEvents[0].id, 0)).toBeNull();
+    expect(core.state.pendingEvents.length).toBe(1);
+    core.state.resources.minerals = 1000;
+    const r2 = core.life.resolveEvent(core.state.pendingEvents[0].id, 0)!;
+    expect(r2.gains.crystal).toBe(60);
+    expect(core.res.get('minerals')).toBe(400);
+  });
+
+  it('meteor fragments can be collected', () => {
+    const core = new GameCore(GameCore.newState(17));
+    const p = core.planets.active;
+    core.state.time = DAY_LEN * (NIGHT_START + 0.05);
+    core.life.setWeather(p, 'meteor', 200);
+    for (let i = 0; i < 300 && !core.life.fragments.length; i++) core.step(0.2);
+    expect(core.life.fragments.length).toBeGreaterThan(0);
+    const f = core.life.fragments[0];
+    const got = core.life.collect(f.id);
+    expect(got).not.toBeNull();
+    expect(core.state.stats.fragments).toBe(1);
   });
 
   it('rejects corrupted saves gracefully', () => {

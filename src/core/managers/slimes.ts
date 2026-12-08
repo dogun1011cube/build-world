@@ -59,6 +59,9 @@ export class SlimeManager {
       planet: planet.id,
       building: null,
       born: this.core.state.time,
+      trait: this.core.life.randomTrait(),
+      mood: 75,
+      jobs: {},
     };
     this.core.state.slimes.push(s);
     const isNew = this.discover(species);
@@ -156,7 +159,10 @@ export class SlimeManager {
     const idle = this.on(p).filter((s) => s.building == null);
     const buildings = p.buildings.filter((b) => b.progress >= 1 && b.slimes.length < this.core.buildings.slots(b));
     const pairs: { s: SlimeInst; b: (typeof buildings)[number]; v: number }[] = [];
-    for (const s of idle) for (const b of buildings) pairs.push({ s, b, v: slimeContribution(s, this.core.buildings.def(b).affinity) });
+    for (const s of idle) for (const b of buildings) {
+      const aff = this.core.buildings.def(b).affinity;
+      pairs.push({ s, b, v: slimeContribution(s, aff) * this.core.life.workMult(s, aff, p, b.slimes.length) });
+    }
     pairs.sort((a, b) => b.v - a.v);
     const used = new Set<number>();
     for (const pr of pairs) {
@@ -220,7 +226,9 @@ export class SlimeManager {
     const loss = slimes.map((s) => worth(res.slimeRates(p, { ...s, building: null })) * (1 - WORKING_PASSIVE));
     const cols: number[] = [];
     for (let t = 0; t < targets.length; t++) for (let k = 0; k < targets[t].slots; k++) cols.push(t);
-    const base = slimes.map((s, i) => cols.map((t) => slimeContribution(s, targets[t].aff) * targets[t].unit - loss[i]));
+    // 성격·기분·숙련도까지 반영한 실제 작업 기여도
+    const contrib = (s: SlimeInst, t: (typeof targets)[number]) => slimeContribution(s, t.aff) * this.core.life.workMult(s, t.aff, p, t.slots - 1);
+    const base = slimes.map((s, i) => cols.map((t) => contrib(s, targets[t]) * targets[t].unit - loss[i]));
     // 1순위: 빈자리를 모두 채움 (배치 수 최대) · 2순위: 그 안에서 성향·생산 가치가 가장 큰 조합
     // 자리마다 아주 큰 보너스를 더하면, 가치 합보다 배치 수가 항상 먼저 비교됨
     const FILL = 1 + 2 * base.reduce((a, row) => a + row.reduce((m, v) => Math.max(m, Math.abs(v)), 0), 0);
@@ -231,7 +239,7 @@ export class SlimeManager {
     });
     const valueOf = (s: SlimeInst, i: number, bid: number | null) => {
       const t = targets.find((x) => x.id === bid);
-      return t ? slimeContribution(s, t.aff) * t.unit - loss[i] : 0;
+      return t ? contrib(s, t) * t.unit - loss[i] : 0;
     };
     const countOf = (ids: (number | null)[]) => ids.filter((id) => id != null && targets.some((t) => t.id === id)).length;
     const before = slimes.reduce((a, s, i) => a + valueOf(s, i, s.building), 0);
@@ -283,7 +291,12 @@ export class SlimeManager {
   }
 
   feedCost(s: SlimeInst): number {
-    return Math.ceil(xpForLevel(s.level) * 0.25 * RARITY_POWER[SLIMES[s.species].rarity]);
+    return Math.ceil(xpForLevel(s.level) * 0.25 * RARITY_POWER[SLIMES[s.species].rarity] * this.feedDiscount(s));
+  }
+
+  /** 먹보는 먹이 비용 −30% */
+  feedDiscount(s: SlimeInst): number {
+    return s.trait === 'glutton' ? 0.7 : 1;
   }
 
   /** 젤리를 먹여 한 레벨(또는 남은 경험치)만큼 성장 */
@@ -295,19 +308,20 @@ export class SlimeManager {
       return false;
     }
     const need = xpForLevel(s.level) - s.xp;
-    const cost = Math.ceil(need * 0.25 * RARITY_POWER[SLIMES[s.species].rarity]);
+    const cost = Math.ceil(need * 0.25 * RARITY_POWER[SLIMES[s.species].rarity] * this.feedDiscount(s));
     if (!this.core.res.spend({ gel: cost })) {
       this.core.toast({ text: '젤리가 부족해요', kind: 'warn' });
       return false;
     }
     this.addXp(s, need);
+    this.core.life.addMood(s, 30);
     this.core.sfx('feed');
     this.core.events.emit('slimes');
     return true;
   }
 
   feedNeed(s: SlimeInst): number {
-    return Math.ceil((xpForLevel(s.level) - s.xp) * 0.25 * RARITY_POWER[SLIMES[s.species].rarity]);
+    return Math.ceil((xpForLevel(s.level) - s.xp) * 0.25 * RARITY_POWER[SLIMES[s.species].rarity] * this.feedDiscount(s));
   }
 
   evolveCost(s: SlimeInst): ResMap {
@@ -467,7 +481,7 @@ export class SlimeManager {
     const rate = 1 + this.core.mods.xpRate;
     for (const s of this.core.state.slimes) {
       if (s.building == null) continue;
-      this.addXp(s, dt * rate);
+      this.addXp(s, dt * rate * this.core.life.xpMult(s));
     }
   }
 
@@ -490,7 +504,7 @@ export class SlimeManager {
     const t = tiles[Math.floor(Math.random() * tiles.length)];
     const species = pickWeighted(BIOMES[p.biome].natives, Math.random()).id;
     st.wild = { species, x: t.x, y: t.y, expires: st.time + 45, planet: p.id };
-    const base = st.stage <= 2 ? 50 : 110;
+    const base = (st.stage <= 2 ? 50 : 110) * (this.core.life.weather(p).id === 'slimeRain' ? 0.25 : 1);
     st.wildNext = st.time + base + Math.random() * base;
     this.core.events.emit('wild', st.wild);
     void dt;

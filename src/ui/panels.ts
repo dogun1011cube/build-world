@@ -13,6 +13,17 @@ import { renderFacilities, type FacTab } from './facilities';
 import { esc, ic, morph, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
 import { slimeContribution, WORKING_PASSIVE } from '../core/managers/resources';
 import type { MegaId } from '../data/research';
+import { TRAITS, MASTERY, JOB_NAMES, moodTier } from '../data/life';
+import { untilReset } from '../core/managers/missions';
+import type { Affinity } from '../data/slimes';
+
+/** 미션 초기화까지 남은 시간 — 하루가 넘으면 일 단위 */
+function resetText(secs: number): string {
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  if (h >= 24) return `${Math.floor(h / 24)}일 ${h % 24}시간`;
+  return h ? `${h}시간 ${m}분` : `${m}분`;
+}
 
 export type PanelId = 'build' | 'slimes' | 'facilities' | 'research' | 'civ' | 'explore' | 'achievements' | 'settings';
 
@@ -23,14 +34,14 @@ const TITLES: Record<PanelId, [string, string]> = {
   research: ['연구', 'research'],
   civ: ['문명', 'civ'],
   explore: ['탐사', 'explore'],
-  achievements: ['업적', 'trophy'],
+  achievements: ['미션 · 업적', 'trophy'],
   settings: ['설정', 'gear'],
 };
 
 export class Panels {
   current: PanelId | null = null;
   dirty = false;
-  private tab: Record<string, string> = { build: 'all', slimes: 'list', facilities: 'all', research: 'avail', civ: 'overview', explore: 'fleet' };
+  private tab: Record<string, string> = { build: 'all', slimes: 'list', facilities: 'all', research: 'avail', civ: 'overview', explore: 'fleet', achievements: 'missions' };
   /** 시설 현황: 모든 행성 보기 */
   private facAll = false;
   private selSlime: number | null = null;
@@ -153,7 +164,7 @@ export class Panels {
         [tabs, content] = this.renderExplore();
         break;
       case 'achievements':
-        content = this.renderAchievements();
+        [tabs, content] = this.renderAchTabs();
         break;
       case 'settings':
         content = this.renderSettings();
@@ -274,9 +285,12 @@ export class Panels {
     const species = new Set(mine.map((s) => s.species)).size;
     const fams = SLIME_ORDER.filter((sp) => mine.filter((s) => s.species === sp).length >= 3);
     const shrine = core.slimes.shrineBonus(p);
+    const snackAll = core.life.snackAllCost(p).bio ?? 0;
+    const avgMood = mine.length ? mine.reduce((a, s) => a + s.mood, 0) / mine.length : 100;
     let html = `<div class="card"><div class="kv"><span>${esc(p.name)}의 슬라임</span><span>${mine.length} / ${cap}</span></div>${bar(mine.length / Math.max(1, cap))}
       <div class="ds" style="margin-top:6px">시너지 — 다양성 ${species}종 <b style="color:var(--green)">${div ? pct(div) : '없음'}</b> <span class="meta">(3·5·8종에서 +5·10·20% 행성 전체 생산)</span>${fams.length ? `<br>가족 보너스: ${fams.map((f) => SLIMES[f].name).join(', ')} 대기 생산 ×1.5` : '<br>같은 종 3마리 이상이면 가족 보너스 (대기 생산 ×1.5)'}${shrine ? `<br>슬라임 사당: 작업 보너스 ${pct(shrine)}` : ''}</div>
-      <div class="btnrow"><button class="btn small primary" data-a="optimize" title="빈자리를 모두 채운 뒤, 성향이 맞는 건물로 다시 배치해요">${ic('star')} 최적 배치</button><button class="btn small" data-a="tab" data-v="slimes:hatch">${ic('egg')} 부화하기</button></div>
+      <div class="btnrow"><button class="btn small primary" data-a="optimize" title="빈자리를 모두 채운 뒤, 성향이 맞는 건물로 다시 배치해요">${ic('star')} 최적 배치</button><button class="btn small" data-a="snackall" title="기분이 낮은 슬라임부터 바이오 간식을 줘요 (기분 +25)">${ic('heart')} 모두 간식 ${snackAll ? fmt(snackAll) : ''}</button><button class="btn small" data-a="tab" data-v="slimes:hatch">${ic('egg')} 부화하기</button></div>
+      <div class="ds">평균 기분 <b style="color:${moodTier(avgMood).color}">${Math.round(avgMood)} · ${moodTier(avgMood).name}</b> <span class="meta">— 일하면 조금씩 지치고, 쉬거나 간식을 먹으면 회복해요. 80 이상이면 작업 +10%</span></div>
       <div class="ds meta">${core.mods.features.has('autoAssign') ? '자동화 연구 완료 — 쉬는 슬라임이 빈자리에 자동 배치돼요.' : '최적 배치는 먼저 빈자리를 모두 채우고, 그다음 성향·레벨·건물 생산량·부족한 자원을 따져 자리를 정해요.'}</div></div>`;
     const sel = this.selSlime !== null ? core.slimes.get(this.selSlime) : undefined;
     if (sel && sel.planet === p.id) html += this.slimeDetail(sel);
@@ -290,7 +304,9 @@ export class Panels {
         <span class="rar" style="color:${RARITY_COLORS[d.rarity]}">${'★'.repeat(d.rarity + 1)}</span>
         ${b ? `<img class="job" src="${buildingURL(b.type)}" style="object-fit:contain" alt="" title="${esc(BUILDINGS[b.type].name)}">` : ''}
         <img src="${slimeURL(s.species, s.evo, 2)}" width="68" height="72" alt="">
-        <div class="nm">${esc(s.name)}</div><div class="lv">Lv.${s.level} ${b ? '· 작업 중' : '· 대기'}</div></div>`;
+        <div class="nm">${esc(s.name)}</div><div class="lv">Lv.${s.level} ${b ? '· 작업 중' : core.life.sleeping(s) ? '· 쿨쿨' : '· 대기'}</div>
+        <div class="trt" style="color:${TRAITS[s.trait].color}">${TRAITS[s.trait].name}</div>
+        <div class="mbar" title="기분 ${Math.round(s.mood)}"><i style="width:${Math.round(s.mood)}%;background:${moodTier(s.mood).color}"></i></div></div>`;
     }
     return html + '</div>';
   }
@@ -307,10 +323,16 @@ export class Panels {
     const evoErr = core.slimes.canEvolve(s);
     const evoCost = core.slimes.evolveCost(s);
     const feedCost = core.slimes.feedNeed(s);
+    const work = (aff: string, mates: number) => slimeContribution(s, aff) * core.life.workMult(s, aff, p, mates);
     const candidates = p.buildings
       .filter((b) => b.progress >= 1 && core.buildings.slots(b) > 0 && b.id !== s.building)
-      .map((b) => ({ b, v: slimeContribution(s, BUILDINGS[b.type].affinity), free: core.buildings.slots(b) - b.slimes.length }))
+      .map((b) => ({ b, v: work(BUILDINGS[b.type].affinity, b.slimes.length), free: core.buildings.slots(b) - b.slimes.length }))
       .sort((a, b) => b.v - a.v);
+    const tr = TRAITS[s.trait];
+    const mt = moodTier(s.mood);
+    const best = core.life.bestJob(s);
+    const jobs = (Object.entries(s.jobs) as [Affinity, number][]).filter(([, v]) => v >= 60).sort((a, b) => b[1] - a[1]);
+    const snackCost = core.life.snackCost(s).bio ?? 0;
     const others = core.state.planets.filter((o) => o.id !== p.id);
     return `<div class="card sel" style="margin-top:8px">
       <div class="row" style="align-items:flex-start">
@@ -318,14 +340,18 @@ export class Panels {
         <div style="flex:1;min-width:0">
           <div class="tt">${esc(s.name)} <span class="meta">${esc(d.evoNames[s.evo])}</span></div>
           <div style="margin:3px 0">${rarityStars(d.rarity)} <span class="tag" style="color:${RARITY_COLORS[d.rarity]}">${RARITY_NAMES[d.rarity]}</span><span class="tag c">${AFFINITY_NAMES[d.affinity]}${d.secondary ? '·' + AFFINITY_NAMES[d.secondary] : ''}</span></div>
-          <div class="ds">성격: ${esc(d.personality)}</div>
+          <div class="ds">${best && best.tier > 0 ? `<b style="color:var(--gold)">${JOB_NAMES[best.aff as Affinity]} ${MASTERY[best.tier].name}</b> · ` : ''}종족 성향: ${esc(d.personality)}</div>
+          <div class="row" style="gap:6px;margin:3px 0;align-items:flex-start"><span class="tag" style="color:${tr.color};white-space:nowrap;flex:none">${esc(tr.name)}</span><span class="meta">${esc(tr.desc)}</span></div>
+          <div class="kv"><span>기분 <b style="color:${mt.color}">${mt.name}</b></span><span>${Math.round(s.mood)} / 100 ${mt.mult !== 1 ? `<span class="meta">(작업 ${mt.mult > 1 ? '+' : '−'}${Math.round(Math.abs(mt.mult - 1) * 100)}%)</span>` : ''}</span></div><div class="mbar big"><i style="width:${Math.round(s.mood)}%;background:${mt.color}"></i></div>
           <div class="kv"><span>레벨</span><span>${s.level} / ${cap}</span></div>${bar(xpPct, 'gold')}
           <div class="ds" style="margin-top:4px">대기 생산 ${rateHTML(passive, 'prod')}${job ? ` <span class="meta">(작업 중 ${Math.round(WORKING_PASSIVE * 100)}%)</span>` : ''}</div>
-          <div class="ds">작업: <b style="color:var(--ink)">${job ? esc(BUILDINGS[job.type].name) + ` (${pct(slimeContribution(s, BUILDINGS[job.type].affinity))})` : '대기 중'}</b></div>
+          <div class="ds">작업: <b style="color:var(--ink)">${job ? esc(BUILDINGS[job.type].name) + ` (${pct(work(BUILDINGS[job.type].affinity, job.slimes.length - 1))})` : core.life.sleeping(s) ? '쿨쿨 자는 중' : '대기 중'}</b></div>
         </div>
       </div>
+      ${jobs.length ? `<div class="ds" style="margin-top:4px">숙련도 ${jobs.slice(0, 4).map(([a, v]) => { const t = core.life.mastery(s, a); const nx = MASTERY[t + 1]; return `<span class="tag ${t >= 3 ? 'y' : t >= 1 ? 'g' : ''}" title="${nx ? `다음 등급(${nx.name})까지 ${fmtTime(nx.secs - v)}` : '최고 등급'}">${JOB_NAMES[a]} ${MASTERY[t].name}${MASTERY[t].bonus ? ' +' + Math.round(MASTERY[t].bonus * 100) + '%' : ''}</span>`; }).join('')}</div>` : '<div class="ds meta" style="margin-top:4px">한 분야에서 오래 일하면 숙련도가 올라 작업 효율이 좋아져요 (10분·1시간·4시간·12시간)</div>'}
       <div class="btnrow">
-        <button class="btn small" data-a="feed" data-v="${s.id}" ${s.level >= cap ? 'disabled' : ''}>${ic('gel')} 먹이 ${s.level >= cap ? '(최대)' : fmt(feedCost)}</button>
+        <button class="btn small" data-a="feed" data-v="${s.id}" ${s.level >= cap ? 'disabled' : ''} title="한 레벨 성장 + 기분 +30">${ic('gel')} 먹이 ${s.level >= cap ? '(최대)' : fmt(feedCost)}</button>
+        <button class="btn small" data-a="snack" data-v="${s.id}" ${s.mood >= 100 ? 'disabled' : ''} title="기분 +${s.trait === 'glutton' ? 50 : 25}">${ic('bio')} 간식 ${fmt(snackCost)}</button>
         <button class="btn small ${evoErr ? '' : 'gold'}" data-a="evolve" data-v="${s.id}" ${evoErr ? `disabled title="${esc(evoErr)}"` : ''}>${ic('up')} 진화</button>
         ${job ? `<button class="btn small" data-a="unassign" data-v="${s.id}">작업 해제</button>` : ''}
         ${others.length ? `<button class="btn small" data-a="transfer" data-v="${s.id}">이주 (에너지 80)</button>` : ''}
@@ -625,7 +651,34 @@ export class Panels {
       .join('')}`;
   }
 
-  // ───────────────────────── 업적 ─────────────────────────
+  // ───────────────────────── 미션·업적 ─────────────────────────
+  private renderAchTabs(): [string, string] {
+    const core = this.core;
+    const tabs = this.tabBtn('achievements', 'missions', '미션', core.missions.claimable() || undefined) + this.tabBtn('achievements', 'ach', '업적', `${core.state.achievements.length}/${ACHIEVEMENTS.length}`);
+    return [tabs, this.tab.achievements === 'ach' ? this.renderAchievements() : this.renderMissionList()];
+  }
+
+  private renderMissionList(): string {
+    const core = this.core;
+    core.missions.refresh();
+    const ms = core.state.missions;
+    const row = (m: (typeof ms.daily)[number], i: number, weekly: boolean) => {
+      const pr = core.missions.progress(m);
+      const done = pr >= m.need;
+      return `<div class="card mission ${m.claimed ? 'claimed' : done ? 'ready' : ''}"><div class="row" style="justify-content:space-between;gap:8px"><span class="tt">${ic(m.claimed ? 'trophy' : 'mission')} ${esc(core.missions.text(m))}</span>${m.claimed ? '<span class="tag g">완료</span>' : done ? `<button class="btn small gold" data-a="mclaim" data-v="${weekly ? 'w' : 'd'}:${i}">보상 받기</button>` : `<span class="meta">${fmt(pr)} / ${fmt(m.need)}</span>`}</div>${m.claimed ? '' : bar(pr / m.need, done ? 'gold' : '')}</div>`;
+    };
+    const rw = (weekly: boolean) => Object.entries(core.missions.reward(weekly)).map(([k, v]) => `<span>${ic(k)}${fmt(v as number)}</span>`).join('');
+    const pending = core.state.pendingEvents;
+    return `${pending.length ? `<div class="card ready"><div class="row" style="justify-content:space-between"><span class="tt">${ic('explore')} 선택을 기다리는 탐사 사건 ${pending.length}개</span><button class="btn small primary" data-a="expevent">확인하기</button></div></div>` : ''}
+      <div class="sect">오늘의 미션 <span class="meta">${resetText(untilReset(false))} 뒤 새 미션</span></div>
+      <div class="ds meta">미션마다 보상 <span class="costs" style="display:inline-flex">${rw(false)}</span></div>
+      ${ms.daily.map((m, i) => row(m, i, false)).join('') || '<div class="empty">미션을 준비하고 있어요</div>'}
+      <div class="sect">이번 주 미션 <span class="meta">${resetText(untilReset(true))} 뒤 새 미션</span></div>
+      <div class="ds meta">미션마다 보상 <span class="costs" style="display:inline-flex">${rw(true)}</span> + 슬라임 알</div>
+      ${ms.weekly.map((m, i) => row(m, i, true)).join('')}
+      <div class="ds meta" style="margin-top:8px">미션은 기기 시각 기준으로 매일 자정, 매주 월요일에 바뀌어요. 보상은 문명 단계가 오를수록 커져요.</div>`;
+  }
+
   private renderAchievements(): string {
     const core = this.core;
     const done = core.state.achievements.length;
@@ -811,6 +864,20 @@ export class Panels {
         this.render(false);
         if (this.selSlime !== null) setTimeout(() => this.body?.scrollTo({ top: 0, behavior: 'smooth' }), 10);
         return;
+      case 'snack':
+        this.core.life.snack(+v);
+        break;
+      case 'snackall':
+        this.core.life.snackAll(this.core.planets.active);
+        break;
+      case 'mclaim': {
+        const [k, i] = v.split(':');
+        this.core.missions.claim(k === 'w', +i);
+        break;
+      }
+      case 'expevent':
+        this.ui.showExpEvent();
+        break;
       case 'feed':
         if (core.slimes.feed(Number(v))) sfx.play('coin');
         break;

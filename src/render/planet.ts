@@ -12,6 +12,8 @@ import {
   texShadow, texHalo, texDot, texIcon, WATER_FRAMES, type BuildingSprite,
 } from './tex';
 import { Fx } from './fx';
+import { WeatherFx } from './weather';
+import type { Fragment } from '../core/managers/life';
 
 const GROUND = -200000;
 const OBJ = 0;
@@ -40,6 +42,8 @@ interface BView {
   lights: Phaser.GameObjects.Image[];
   smokeT: number;
   phase: number;
+  /** 밤에 켜지는 창문 불빛 */
+  night: Phaser.GameObjects.Image | null;
 }
 
 interface SView {
@@ -68,6 +72,9 @@ interface SView {
   inside: boolean;
   /** 들어가기·나오기·문 앞에 나오기 애니메이션 중 */
   anim: boolean;
+  /** 머리 위 아이콘 (우산·Zz) */
+  over: Phaser.GameObjects.Image | null;
+  overKey: string;
 }
 
 interface GroundObj {
@@ -119,6 +126,8 @@ export class PlanetScene extends Phaser.Scene {
   private bladeT = 0;
   private prodT = 0;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
+  private weatherFx!: WeatherFx;
+  private frags = new Map<number, { f: Fragment; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; t: number; landed: boolean }>();
 
   constructor() {
     super({ key: 'planet' });
@@ -147,6 +156,25 @@ export class PlanetScene extends Phaser.Scene {
       .setDepth(UI + 3)
       .setVisible(false);
     this.selArrow = this.add.image(0, 0, this.arrowTex()).setDepth(UI + 2).setVisible(false);
+    this.weatherFx = new WeatherFx({
+      scene: this,
+      core: this.core,
+      fx: this.fx,
+      viewRect: () => {
+        const [x0, y0] = this.toWorld(0, 0);
+        const [x1, y1] = this.toWorld(this.scale.width, this.scale.height);
+        return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      },
+      randomGround: () => {
+        const p = this.planet;
+        const tiles = this.core.planets.tiles(p).filter((t) => t.d <= p.radius - 0.5 && this.core.planets.isLand(p, t));
+        if (!tiles.length) return null;
+        const t = tiles[Math.floor(Math.random() * tiles.length)];
+        return W(t.x + 0.5, t.y + 0.5);
+      },
+      tintBelow: UI - 100,
+      depth: UI - 20,
+    });
     this.rebuildAll();
     this.resetCamera(true);
     this.setupInput();
@@ -228,6 +256,15 @@ export class PlanetScene extends Phaser.Scene {
       }),
       ev.on('gather', (p: { x: number; y: number; got: Partial<Record<ResourceId, number>> }) => this.onGather(p)),
       ev.on('wild', () => this.syncWild()),
+      ev.on('fragment', (e?: { spawned?: Fragment; collected?: Fragment; got?: Partial<Record<ResourceId, number>> }) => this.onFragment(e)),
+      ev.on('slimePlay', (e: { a: number; b: number }) => this.onPlay(e.a, e.b)),
+      ev.on('snack', (s: SlimeInst) => {
+        const v = this.slimes.get(s.id);
+        if (!v || v.inside || !v.img.visible) return;
+        v.happy = 1;
+        const [x, y] = W(v.fx, v.fy);
+        this.fx.spawn(x, y - 26, texIcon('heart'), { vy: -22, max: 0.9 });
+      }),
       ev.on('stage', () => this.celebrate()),
       ev.on('expedition', () => this.launchRocket()),
       ev.on('settings', () => this.applySettings()),
@@ -287,10 +324,17 @@ export class PlanetScene extends Phaser.Scene {
     for (const v of this.slimes.values()) this.destroySlime(v);
     this.slimes.clear();
     this.fx.clear();
+    this.weatherFx?.reset();
+    for (const fv of this.frags.values()) {
+      fv.img.destroy();
+      fv.glow.destroy();
+    }
+    this.frags.clear();
     this.buildTerrain();
     this.syncBuildings();
     this.syncSlimes();
     this.syncWild();
+    this.onFragment();
     this.drawOverlay();
   }
 
@@ -454,7 +498,7 @@ export class PlanetScene extends Phaser.Scene {
     const [wx, wy] = W(b.x + s, b.y + s);
     const depth = OBJ + (b.x + b.y + s) * 10 + 2;
     const img = this.add.image(wx, wy, spr.key).setOrigin(spr.ox, spr.oy).setDepth(depth);
-    const v: BView = { inst: b, bx: b.x, by: b.y, img, glow: null, spr, tier, built, scaffold: null, bar: null, blades: null, alert: null, extra: null, lights: [], smokeT: Math.random() * 2, phase: Math.random() * 6 };
+    const v: BView = { inst: b, bx: b.x, by: b.y, img, glow: null, spr, tier, built, scaffold: null, bar: null, blades: null, alert: null, extra: null, lights: [], smokeT: Math.random() * 2, phase: Math.random() * 6, night: null };
     if (!built) {
       img.setAlpha(0.85);
       const sc = texScaffold(s);
@@ -464,6 +508,7 @@ export class PlanetScene extends Phaser.Scene {
     } else {
       v.glow = this.add.image(wx, wy, spr.glow!).setOrigin(spr.ox, spr.oy).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
       const m = spr.meta;
+      v.night = this.add.image(wx, wy + m.top * 0.45, texHalo(Math.round(9 + s * 5), '#ffcf8a', 0.9)).setDepth(depth + 1.4).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
       if (b.type === 'windTurbine' && m.hub) {
         v.blades = this.add.image(wx + m.hub[0], wy + m.hub[1], texBlades(0)).setDepth(depth + 1.5);
       }
@@ -502,6 +547,7 @@ export class PlanetScene extends Phaser.Scene {
     v.blades?.destroy();
     v.alert?.destroy();
     v.extra?.destroy();
+    v.night?.destroy();
     for (const l of v.lights) l.destroy();
   }
 
@@ -558,6 +604,7 @@ export class PlanetScene extends Phaser.Scene {
     this.tweens.killTweensOf(v.shadow);
     v.img.destroy();
     v.shadow.destroy();
+    v.over?.destroy();
   }
 
   /** 슬라임이 배치된 건물 (이 행성에 있을 때) */
@@ -703,7 +750,7 @@ export class PlanetScene extends Phaser.Scene {
       s, img, shadow, fx: pos.x, fy: pos.y, sx: pos.x, sy: pos.y, tx: pos.x, ty: pos.y,
       hop: -1, hopDur: 0.38, hopH: 5, prep: 0, land: 0, wait: Math.random() * 2, blink: 2 + Math.random() * 3,
       float: FLOATERS.has(SLIMES[s.species].shape), workT: 3 + Math.random() * 6, goal: null, key: `${s.species}:${s.evo}`, happy: 0,
-      inside: false, anim: false,
+      inside: false, anim: false, over: null, overKey: '',
     };
     const wb = burst ? undefined : this.workplace(v);
     if (wb && wb.progress >= 1) {
@@ -747,6 +794,37 @@ export class PlanetScene extends Phaser.Scene {
   }
 
   private updateSlime(v: SView, dt: number) {
+    this.moveSlime(v, dt);
+    this.updateOver(v);
+  }
+
+  /** 밤에 밖에서 쉬는 슬라임은 제자리에서 잠듦 */
+  private asleep(v: SView): boolean {
+    return !v.inside && !v.anim && v.happy <= 0 && this.core.life.sleeping(v.s);
+  }
+
+  /** 머리 위 아이콘 — 자는 슬라임은 Zz, 비·눈이 오면 우산 */
+  private updateOver(v: SView) {
+    const visible = v.img.visible && !v.inside && v.img.alpha > 0.3;
+    const asleep = visible && this.asleep(v);
+    const key = !visible ? '' : asleep ? 'zz' : this.core.life.weather(this.planet).wet ? 'umbrella' : '';
+    if (key !== v.overKey) {
+      v.overKey = key;
+      v.over?.destroy();
+      v.over = key ? this.add.image(0, 0, texIcon(key)).setOrigin(key === 'zz' ? 0 : 0.5, 1).setName(key === 'zz' ? 'lit' : '') : null;
+    }
+    if (!v.over) return;
+    const size = [1, 1.2, 1.4][v.s.evo] ?? 1;
+    const top = v.img.y - 12.5 * size - (v.float ? 3 : 0);
+    if (key === 'zz') {
+      const k = (this.tt * 0.6 + v.s.id * 0.37) % 1;
+      v.over.setPosition(v.img.x + 4 + k * 4, top - 1 - k * 7).setAlpha(Math.sin(k * Math.PI)).setDepth(v.img.depth + 0.5);
+    } else {
+      v.over.setPosition(v.img.x, top + 4).setAlpha(1).setDepth(v.img.depth + 0.5);
+    }
+  }
+
+  private moveSlime(v: SView, dt: number) {
     const wb = this.workplace(v);
     if (v.inside) {
       if (!wb) this.exitBuilding(v);
@@ -770,6 +848,14 @@ export class PlanetScene extends Phaser.Scene {
     let h = 0;
     v.blink -= dt;
     if (v.happy > 0) v.happy -= dt;
+    if (this.asleep(v) && v.hop < 0 && v.prep <= 0) {
+      // 새근새근 — 숨 쉴 때마다 살짝 눌림
+      v.goal = null;
+      v.land = 0;
+      const breath = Math.sin(this.tt * 1.6 + v.s.id) > 0.55;
+      this.placeSlime(v, v.float ? 2 : 0, breath ? 1 : 4);
+      return;
+    }
     if (v.float) {
       // 부유형 — 부드럽게 이동
       if (!v.goal || Math.hypot(v.goal.x - v.fx, v.goal.y - v.fy) < 0.1) {
@@ -851,6 +937,99 @@ export class PlanetScene extends Phaser.Scene {
     v.shadow.setPosition(Math.round(x), Math.round(y));
     v.shadow.setDepth(OBJ + (v.fx + v.fy) * 10 + 4);
     v.shadow.setAlpha(Math.max(0.3, 1 - h / 12));
+  }
+
+  // ───────────────────────── 함께 놀기 ─────────────────────────
+
+  private onPlay(a: number, b: number) {
+    const va = this.slimes.get(a);
+    const vb = this.slimes.get(b);
+    if (!va || !vb || va.inside || vb.inside || va.anim || vb.anim) return;
+    // 서로에게 다가가 하트를 날림
+    const mx = (va.fx + vb.fx) / 2;
+    const my = (va.fy + vb.fy) / 2;
+    va.goal = { x: mx - 0.35, y: my };
+    vb.goal = { x: mx + 0.35, y: my };
+    va.wait = vb.wait = 0;
+    this.later(1600, () => {
+      for (const v of [va, vb]) {
+        if (!this.slimes.has(v.s.id) || v.inside) continue;
+        v.happy = 1.4;
+        const [x, y] = W(v.fx, v.fy);
+        this.fx.spawn(x, y - 24, texIcon('heart'), { vy: -20, vx: (Math.random() - 0.5) * 12, max: 1.1 });
+      }
+      const [x, y] = W(mx, my);
+      this.fx.sparkle(x, y - 14, '#ffd56a', 6, 10);
+    });
+  }
+
+  // ───────────────────────── 운석 조각 ─────────────────────────
+
+  private fragTex(f: Fragment): string {
+    return texIcon(f.kind === 'star' ? 'star' : f.kind === 'crystal' ? 'crystal' : 'minerals');
+  }
+
+  private fragColor(f: Fragment): string {
+    return f.kind === 'star' ? '#ffe680' : f.kind === 'crystal' ? '#7ff0ff' : '#ffb27a';
+  }
+
+  private onFragment(e?: { spawned?: Fragment; collected?: Fragment; got?: Partial<Record<ResourceId, number>> }) {
+    const p = this.planet;
+    if (e?.collected) {
+      const fv = this.frags.get(e.collected.id);
+      if (fv) {
+        const { x, y } = fv.img;
+        this.fx.burst(x, y - 4, this.fragColor(fv.f), 14, { speed: 50, up: 40, add: true });
+        let i = 0;
+        for (const [r, v] of Object.entries(e.got ?? {})) {
+          if (!v || v < 0.01) continue;
+          this.fx.text(x + 4, y - 14 - i * 11, `+${fmt(v)}`, RESOURCES[r as ResourceId].color, { icon: r });
+          i++;
+        }
+        fv.img.destroy();
+        fv.glow.destroy();
+        this.frags.delete(e.collected.id);
+      }
+    }
+    const live = this.core.life.fragments.filter((f) => f.planet === p.id);
+    const ids = new Set(live.map((f) => f.id));
+    for (const [id, fv] of this.frags) {
+      if (ids.has(id)) continue;
+      this.frags.delete(id);
+      this.tweens.add({ targets: [fv.img, fv.glow], alpha: 0, duration: 500, onComplete: () => [fv.img, fv.glow].forEach((o) => o.destroy()) });
+    }
+    for (const f of live) {
+      if (this.frags.has(f.id)) continue;
+      const [x, y] = W(f.x + 0.5, f.y + 0.5);
+      const fresh = e?.spawned?.id === f.id && !this.core.state.settings.reduceMotion;
+      const img = this.add.image(x, fresh ? y - 140 : y, this.fragTex(f)).setOrigin(0.5, 0.9).setDepth(OBJ + (f.x + f.y + 1) * 10 + 6).setName('lit');
+      const glow = this.add.image(x, y - 4, texHalo(10, this.fragColor(f), 1)).setBlendMode(Phaser.BlendModes.ADD).setDepth(img.depth - 0.5).setAlpha(fresh ? 0 : 0.7);
+      this.frags.set(f.id, { f, img, glow, t: fresh ? 0 : 1, landed: !fresh });
+      if (fresh) img.setX(x + 70);
+    }
+  }
+
+  private updateFragments(dt: number) {
+    for (const fv of this.frags.values()) {
+      const [x, y] = W(fv.f.x + 0.5, fv.f.y + 0.5);
+      if (!fv.landed) {
+        fv.t = Math.min(1, fv.t + dt / 0.55);
+        const k = fv.t * fv.t;
+        fv.img.setPosition(x + 70 * (1 - k), y - 140 * (1 - k));
+        if (Math.random() < 0.9) this.fx.spawn(fv.img.x, fv.img.y - 4, texDot(this.fragColor(fv.f), 2), { max: 0.35, add: true, depth: UI - 12 });
+        if (fv.t >= 1) {
+          fv.landed = true;
+          this.fx.burst(x, y - 2, this.fragColor(fv.f), 16, { speed: 60, up: 30, add: true });
+          this.fx.burst(x, y, '#c8b490', 10, { speed: 30, up: 20 });
+          this.app.sfx.play('place');
+        }
+        continue;
+      }
+      const left = fv.f.expires - this.core.state.time;
+      fv.glow.setAlpha((0.5 + 0.3 * Math.sin(this.tt * 3 + fv.f.id)) * (left < 10 ? Math.abs(Math.sin(this.tt * 6)) : 1));
+      fv.img.setY(y - Math.abs(Math.sin(this.tt * 2.2 + fv.f.id)) * 2);
+      if (Math.random() < dt * 1.5) this.fx.sparkle(x, y - 8, this.fragColor(fv.f), 1, 6);
+    }
   }
 
   // ───────────────────────── 야생 슬라임 ─────────────────────────
@@ -985,7 +1164,9 @@ export class PlanetScene extends Phaser.Scene {
     this.updateBuildings(dt);
     for (const v of this.slimes.values()) this.updateSlime(v, dt);
     this.updateWild(dt);
+    this.updateFragments(dt);
     this.updateRockets(dt);
+    this.weatherFx.update(dt);
     this.fx.update(dt);
     this.updateCamera(dt);
     this.updateGhost();
@@ -1021,6 +1202,7 @@ export class PlanetScene extends Phaser.Scene {
       const def = BUILDINGS[b.type];
       const active = eff > 0.05;
       if (v.glow) v.glow.setAlpha(active ? 0.75 + 0.25 * Math.sin(this.tt * 2.5 + v.phase) : 0.25);
+      if (v.night) v.night.setAlpha(this.weatherFx.darkness * (active ? 0.42 : 0.14) * (0.88 + 0.12 * Math.sin(this.tt * 1.7 + v.phase)));
       for (let i = 0; i < v.lights.length; i++) v.lights[i].setAlpha(active ? (Math.sin(this.tt * 3 + i * 1.7 + v.phase) > 0 ? 1 : 0.35) : 0.15);
       if (v.blades) v.blades.setTexture(texBlades(active && !reduce ? (this.bladeFrame + Math.floor(v.phase)) % 4 : 0));
       if (v.extra && b.type === 'orbitalElevator') {
@@ -1300,6 +1482,14 @@ export class PlanetScene extends Phaser.Scene {
   private tap(px: number, py: number) {
     if (this.app.view !== 'planet') return;
     const [wx, wy] = this.toWorld(px, py);
+    // 0) 운석 조각
+    for (const fv of this.frags.values()) {
+      if (!fv.landed) continue;
+      if (Math.abs(fv.img.x - wx) <= 9 && wy <= fv.img.y + 4 && wy >= fv.img.y - 14) {
+        this.core.life.collect(fv.f.id);
+        return;
+      }
+    }
     // 1) 야생 슬라임
     if (this.wild && this.hitImage(this.wild.img, wx, wy, 4)) {
       const { x, y } = this.wild.img;

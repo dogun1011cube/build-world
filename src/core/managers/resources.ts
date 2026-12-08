@@ -125,16 +125,17 @@ export class ResourceManager {
       const sd = SPECIALIZATIONS[p.spec];
       if (sd.local.res?.includes(r)) spec += sd.local.value;
     }
-    return biome * (1 + spec) * this.core.galaxy.delivery(p);
+    return biome * (1 + spec) * this.core.galaxy.delivery(p) * this.core.life.resMult(p, r);
   }
 
   slimeWorkBonus(p: PlanetState, b: BuildingInst): number {
     const def = this.core.buildings.def(b);
     let bonus = 0;
+    const mates = Math.max(0, b.slimes.length - 1);
     for (const sid of b.slimes) {
       const s = this.core.slimes.get(sid);
       if (!s) continue;
-      bonus += slimeContribution(s, def.affinity);
+      bonus += slimeContribution(s, def.affinity) * this.core.life.workMult(s, def.affinity, p, mates);
     }
     return bonus * (1 + this.core.mods.slimeBonus + this.core.slimes.shrineBonus(p));
   }
@@ -165,7 +166,7 @@ export class ResourceManager {
     const sp = SLIMES[s.species];
     const out: ResMap = {};
     const fam = this.core.slimes.familyBonus(p, s.species);
-    const mult = RARITY_POWER[sp.rarity] * EVO_MULT[s.evo] * (1 + 0.06 * (s.level - 1)) * (s.building != null ? WORKING_PASSIVE : 1) * fam;
+    const mult = RARITY_POWER[sp.rarity] * EVO_MULT[s.evo] * (1 + 0.06 * (s.level - 1)) * (s.building != null ? WORKING_PASSIVE : 1) * fam * this.core.life.passiveMult(s);
     for (const [k, v] of Object.entries(sp.passive)) {
       const r = k as ResourceId;
       out[r] = (v as number) * mult * this.globalMult(r) * this.localMult(p, r);

@@ -1,5 +1,5 @@
 import { EventBus, type ToastMsg } from './events';
-import { defaultSettings, emptyResources, SAVE_VERSION, type GameState, type PlanetState } from './state';
+import { defaultSettings, emptyResources, emptyMissions, SAVE_VERSION, type GameState, type PlanetState } from './state';
 import { PlanetManager, CENTER } from './managers/planet';
 import { BuildingManager } from './managers/buildings';
 import { ResourceManager } from './managers/resources';
@@ -8,6 +8,8 @@ import { ResearchManager, type Modifiers } from './managers/research';
 import { GalaxyManager } from './managers/galaxy';
 import { ExplorationManager } from './managers/exploration';
 import { AchievementManager } from './managers/achievements';
+import { LifeManager } from './managers/life';
+import { MissionManager } from './managers/missions';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -38,6 +40,8 @@ export class GameCore {
   readonly galaxy: GalaxyManager;
   readonly exploration: ExplorationManager;
   readonly achievements: AchievementManager;
+  readonly life: LifeManager;
+  readonly missions: MissionManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -57,6 +61,8 @@ export class GameCore {
     this.galaxy = new GalaxyManager(this);
     this.exploration = new ExplorationManager(this);
     this.achievements = new AchievementManager(this);
+    this.life = new LifeManager(this);
+    this.missions = new MissionManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
     this.recomputeModifiers();
     if (this.state.slimes.length === 0 && this.state.time === 0) this.initNewGame();
@@ -109,6 +115,9 @@ export class GameCore {
       settings: defaultSettings(),
       seenHints: [],
       history: [{ t: 0, text: '작은 섬에서 첫 슬라임이 눈을 떴습니다.' }],
+      weather: {},
+      missions: emptyMissions(),
+      pendingEvents: [],
     };
   }
 
@@ -161,6 +170,7 @@ export class GameCore {
     const st = this.state;
     st.time += dt;
     this.res.step(dt, quiet);
+    this.life.step(dt, quiet);
     // 건설 진행
     for (const p of st.planets) {
       for (const b of p.buildings) {
@@ -182,6 +192,7 @@ export class GameCore {
     if (this.slow >= 1) {
       this.slow = 0;
       this.achievements.check(quiet);
+      this.missions.refresh();
       // 자동화 연구: 쉬는 슬라임을 빈자리에 자동 배치 (10초마다)
       if (this.mods.features.has('autoAssign') && st.time - this.lastAutoAssign >= 10) {
         this.lastAutoAssign = st.time;

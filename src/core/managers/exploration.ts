@@ -196,6 +196,7 @@ export class ExplorationManager {
     } else {
       if (ship) ship.status = 'idle';
       this.rollLoot(node, e.kind === 'explore' && !node.explored, report, ship?.type === 'explorer' ? 0.25 : 0);
+      this.core.life.maybeEvent(node.id, node.ring);
     }
     this.core.events.emit('expeditionDone', report);
     this.core.events.emit('ships');
@@ -257,6 +258,16 @@ export class ExplorationManager {
     // 이색물질 우연 발견
     if (Math.random() < luck * 0.15 && ring >= 2) add('exotic', ring);
     report.gains = this.core.res.add(g);
+  }
+
+  /** 아직 없는 유물 하나를 줌 — 이름 반환, 모두 모았으면 null */
+  grantArtifact(): string | null {
+    const free = ARTIFACTS.filter((a) => !this.core.state.artifacts.includes(a.id));
+    if (!free.length) return null;
+    const a = free[Math.floor(Math.random() * free.length)];
+    this.core.state.artifacts.push(a.id);
+    this.core.recomputeModifiers();
+    return a.id;
   }
 
   private giveArtifact(report: ExpeditionReport): boolean {

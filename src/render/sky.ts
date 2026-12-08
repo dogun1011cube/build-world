@@ -21,6 +21,9 @@ export class SkyScene extends Phaser.Scene {
   private resizeTimer = 0;
   private shipT = 4;
   private unsub: (() => void)[] = [];
+  private nightRect!: Phaser.GameObjects.Rectangle;
+  private auroras: { img: Phaser.GameObjects.Image; ph: number; x: number }[] = [];
+  private auroraA = 0;
 
   constructor() {
     super({ key: 'sky' });
@@ -35,6 +38,7 @@ export class SkyScene extends Phaser.Scene {
     this.makeField();
     this.sunHalo = this.add.image(0, 0, texHalo(40, '#ffcf7a', 1)).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setDepth(2);
     this.sun = this.add.image(0, 0, texStar(7, '#ffd56a')).setDepth(3);
+    this.nightRect = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x020616).setOrigin(0, 0).setDepth(0.5).setAlpha(0);
     this.layout();
     this.refreshPlanets();
     this.refreshMegas();
@@ -82,6 +86,7 @@ export class SkyScene extends Phaser.Scene {
   private layout() {
     const w = this.scale.width;
     const h = this.scale.height;
+    this.nightRect?.setSize(w, h);
     const planet = this.app.view === 'planet';
     this.sun.setPosition(w * 0.84, h * 0.16).setScale(2).setVisible(planet);
     this.sunHalo.setPosition(w * 0.84, h * 0.16).setScale(3).setVisible(planet);
@@ -144,6 +149,61 @@ export class SkyScene extends Phaser.Scene {
     }
   }
 
+  private auroraTex(): string {
+    return texCanvas('wx:aurora', () => {
+      const W = 180;
+      const H = 70;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const g = c.getContext('2d')!;
+      const img = g.createImageData(W, H);
+      for (let x = 0; x < W; x++) {
+        const t = x / W;
+        const top = 8 + Math.sin(t * 9) * 5 + Math.sin(t * 23) * 3;
+        const len = 34 + Math.sin(t * 5 + 1) * 12;
+        const r = Math.round(120 + 90 * Math.max(0, Math.sin(t * 6 + 2)));
+        const gg = Math.round(255 - 60 * Math.max(0, Math.sin(t * 6 + 2)));
+        const b = Math.round(170 + 80 * Math.sin(t * 4));
+        const edge = Math.min(1, t * 6, (1 - t) * 6);
+        for (let y = 0; y < H; y++) {
+          const k = (y - top) / len;
+          if (k < 0 || k > 1) continue;
+          const a = (k < 0.15 ? k / 0.15 : Math.pow(1 - k, 1.6)) * edge * (0.72 + 0.28 * Math.sin(x * 0.31) * Math.sin(x * 0.07 + 1));
+          const i = (y * W + x) * 4;
+          img.data[i] = r;
+          img.data[i + 1] = gg;
+          img.data[i + 2] = b;
+          img.data[i + 3] = Math.round(Math.max(0, a) * 200);
+        }
+      }
+      g.putImageData(img, 0, 0);
+      return c;
+    });
+  }
+
+  private updateAurora(dt: number, on: boolean) {
+    this.auroraA = Math.max(0, Math.min(1, this.auroraA + (on ? dt : -dt) * 0.5));
+    if (this.auroraA <= 0) {
+      for (const a of this.auroras) a.img.destroy();
+      this.auroras = [];
+      return;
+    }
+    if (!this.auroras.length) {
+      const w = this.scale.width;
+      for (let i = 0; i < 3; i++) {
+        const x = w * (0.2 + i * 0.32);
+        const img = this.add.image(x, this.scale.height * (0.04 + i * 0.05), this.auroraTex()).setOrigin(0.5, 0).setScale(w / 220, 2.4).setBlendMode(Phaser.BlendModes.ADD).setDepth(2.5).setFlipX(i === 1);
+        this.auroras.push({ img, ph: i * 2.1, x });
+      }
+    }
+    for (const a of this.auroras) {
+      a.img.setAlpha(this.auroraA * (0.55 + 0.25 * Math.sin(this.tt * 0.7 + a.ph)));
+      a.img.x = a.x + Math.sin(this.tt * 0.15 + a.ph) * 30;
+      a.img.scaleY = 2.4 + Math.sin(this.tt * 0.5 + a.ph) * 0.35;
+    }
+  }
+
   update(_t: number, dms: number) {
     const dt = Math.min(0.1, dms / 1000);
     this.tt += dt;
@@ -156,13 +216,24 @@ export class SkyScene extends Phaser.Scene {
     }
     const reduce = this.app.core.state.settings.reduceMotion;
     for (const t of this.twinkles) t.img.setAlpha(0.35 + 0.65 * Math.abs(Math.sin(this.tt * t.sp + t.ph)));
-    this.sunHalo.setAlpha(0.42 + Math.sin(this.tt * 1.3) * 0.08);
     for (const p of this.planetsLayer) p.img.y = p.y + (reduce ? 0 : Math.sin(this.tt * 0.3 + p.ph) * 3);
     const gate = this.megas.get('stellarGate');
     if (gate && !reduce) gate.rotation = Math.sin(this.tt * 0.2) * 0.05;
     for (const g of this.megaGlow.values()) g.setAlpha(0.35 + Math.sin(this.tt * 1.5) * 0.12);
+    // 밤·날씨
+    const core = this.app.core;
+    const dark = core.life.darkness();
+    const wx = core.life.weather(core.planets.active).id;
+    const planetView = this.app.view === 'planet';
+    const gloom = wx === 'storm' ? 0.28 : wx === 'rain' || wx === 'sandstorm' ? 0.14 : wx === 'snow' ? 0.08 : 0;
+    this.nightRect.setAlpha(planetView ? Math.min(0.75, dark * 0.5 + gloom) : 0);
+    this.nightRect.setFillStyle(wx === 'sandstorm' ? 0x2a1a08 : 0x020616);
+    this.sun.setAlpha(1 - dark * 0.88);
+    this.sunHalo.setAlpha((0.42 + Math.sin(this.tt * 1.3) * 0.08) * (1 - dark * 0.85));
+    this.updateAurora(dt, planetView && wx === 'aurora');
     // 유성
-    if (!reduce && Math.random() < dt * 0.06 && this.app.view === 'planet') {
+    const meteorRate = planetView && wx === 'meteor' ? 1.4 : 0.06;
+    if (!reduce && Math.random() < dt * meteorRate && this.app.view === 'planet') {
       const img = this.add.image(Math.random() * this.scale.width, Math.random() * this.scale.height * 0.4, texDot('#ffffff', 2)).setScale(2).setDepth(6).setBlendMode(Phaser.BlendModes.ADD);
       this.shoot.push({ img, vx: -260 - Math.random() * 120, vy: 120 + Math.random() * 60, life: 0.8 });
     }

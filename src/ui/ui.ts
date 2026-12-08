@@ -4,7 +4,7 @@ import type { App } from '../app';
 import type { GameCore } from '../core/game';
 import type { ToastMsg } from '../core/events';
 import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime, type ResMap, type ResourceId } from '../data/resources';
-import { STAGES, MEGASTRUCTURES, BIOMES } from '../data/planets';
+import { STAGES, MEGASTRUCTURES, BIOMES, ARTIFACTS } from '../data/planets';
 import { SLIMES, RARITY_NAMES, RARITY_COLORS, AFFINITY_NAMES, type SlimeId } from '../data/slimes';
 import { BUILDINGS, type BuildingId } from '../data/buildings';
 import { currentObjective } from '../core/objectives';
@@ -15,6 +15,8 @@ import { InfoCard } from './info';
 import type { ExpeditionReport } from '../core/managers/exploration';
 import type { AchievementDef } from '../data/achievements';
 import { TECHS, type MegaId } from '../data/research';
+import { EXP_EVENTS, DAY_EFFECT, NIGHT_EFFECT } from '../data/life';
+import type { EventResult } from '../core/managers/life';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
@@ -51,6 +53,7 @@ export class UI {
       <header id="topbar"></header>
       <div id="hudLeft">
         <div class="stagechip frame" data-a="panel" data-v="civ"></div>
+        <div class="wxchip frame" data-tip="weather"></div>
         <div class="objective frame" data-a="objective"></div>
       </div>
       <div id="hudRight">
@@ -107,6 +110,9 @@ export class UI {
     ev.on('discovery', (sp: SlimeId) => this.discoveryModal(sp));
     ev.on('expeditionDone', (r: ExpeditionReport) => this.reportModal(r));
     ev.on('achievement', (a: AchievementDef) => this.achievementToast(a));
+    ev.on('expEvent', () => this.showExpEvent());
+    ev.on('expEventDone', (r: EventResult) => this.eventResultModal(r));
+    ev.on('missions', () => this.refresh());
     ev.on('mega', (m: { id: MegaId; done?: boolean }) => m.done && this.megaModal(m.id));
     ev.on('research', () => this.refresh());
     ev.on('planet', () => this.refresh());
@@ -122,6 +128,8 @@ export class UI {
     this.applySettings();
     this.refresh();
     setInterval(() => this.tick(), 250);
+    // 저장된 탐사 사건이 있으면 잠시 뒤 보여줌
+    setTimeout(() => this.showExpEvent(), 1800);
   }
 
   get busy(): boolean {
@@ -226,6 +234,12 @@ export class UI {
     chip.classList.toggle('ready', ready);
     chip.innerHTML = `<div class="lv">${st.stage}</div><div><div class="nm">${esc(stage.name)}</div><div class="sub">${esc(p.name)} · ${BIOMES[p.biome].name}${ready ? ' · <span style="color:var(--gold)">진화 가능!</span>' : next ? ` · 다음: ${esc(next.name)}` : ' · 최고 단계'}</div><div class="prog"><i style="width:${(prog * 100).toFixed(0)}%"></i></div></div>`;
     chip.dataset.tip = 'stage';
+    const life = this.core.life;
+    const wx = life.weather(p);
+    const night = life.isNight();
+    const wxHTML = `${ic(night ? 'moon' : 'sun')}<span class="clk">${life.clock()}</span><span class="meta">${life.timeName()}</span>${wx.id !== 'clear' ? `<span class="sep"></span>${ic(wx.icon)}<span>${wx.name}</span>` : ''}`;
+    const wel = $('.wxchip', this.root);
+    if (wel.innerHTML !== wxHTML) wel.innerHTML = wxHTML;
     const obj = currentObjective(this.core);
     const oel = $('.objective', this.root);
     if (!obj) {
@@ -273,7 +287,7 @@ export class UI {
       { id: 'research', icon: 'research', label: '연구', unlocked: st.stage >= 2, why: '정착지(2단계)에서 열려요' },
       { id: 'civ', icon: 'civ', label: '문명', unlocked: true },
       { id: 'explore', icon: 'explore', label: '탐사', unlocked: st.stage >= 5, why: '우주 문명(5단계)에서 열려요' },
-      { id: 'achievements', icon: 'trophy', label: '업적', unlocked: true },
+      { id: 'achievements', icon: 'trophy', label: '미션', unlocked: true },
       { id: 'settings', icon: 'gear', label: '설정', unlocked: true },
     ];
   }
@@ -312,6 +326,7 @@ export class UI {
     set('civ', this.core.canAdvance() ? '!' : 0, true);
     set('facilities', shortageCount(this.core));
     set('explore', st.stage >= 5 ? this.core.exploration.idleShips().length : 0);
+    set('achievements', this.core.missions.claimable() + st.pendingEvents.length, true);
   }
 
   private affordableTechs(): number {
@@ -457,6 +472,56 @@ export class UI {
     });
   }
 
+  /** 선택을 기다리는 탐사 사건 하나를 보여줌 */
+  showExpEvent() {
+    const pe = this.core.state.pendingEvents[0];
+    if (!pe) return;
+    const def = EXP_EVENTS.find((e) => e.id === pe.event);
+    if (!def) return;
+    const node = this.core.galaxy.node(pe.node);
+    const life = this.core.life;
+    const luck = life.eventLuck();
+    const choices = def.choices
+      .map((c, i) => {
+        const cost = c.cost ? life.scaled(c.cost, pe.ring) : null;
+        const ok = !cost || this.core.res.canAfford(cost);
+        const chance = Math.min(1, c.chance + luck);
+        return `<button class="btn ${i === 0 ? 'primary' : ''} evchoice" data-a="evchoice" data-v="${i}" ${ok ? '' : 'disabled'}><b>${esc(c.label)}</b><span class="meta">${esc(c.hint)}${c.lose ? ` · 성공 ${Math.round(chance * 100)}%` : ''}</span>${cost ? `<span class="costs">${Object.entries(cost).map(([k, v]) => `<span>${ic(k)}${fmt(v as number)}</span>`).join('')}</span>` : ''}</button>`;
+      })
+      .join('');
+    this.modal({
+      key: 'expevent',
+      html: `<h3>EXPEDITION EVENT${this.core.state.pendingEvents.length > 1 ? ` · ${this.core.state.pendingEvents.length}개 남음` : ''}</h3><img class="big" src="${iconURL(def.icon, 6)}" width="72" height="72" alt=""><h1>${esc(def.title)}</h1>
+        ${node ? `<p class="hint">${esc(node.name)} 탐사에서 돌아오는 길</p>` : ''}<p>${esc(def.text)}</p>
+        <div class="evchoices">${choices}</div>
+        <div class="btnrow"><button class="btn small" data-a="mclose">나중에</button></div>`,
+      onAction: (a, v) => {
+        if (a !== 'evchoice') return true;
+        const r = this.core.life.resolveEvent(pe.id, +v);
+        return r !== null;
+      },
+    });
+  }
+
+  private eventResultModal(r: EventResult) {
+    const gains = Object.entries(r.gains)
+      .filter(([, v]) => (v as number) > 0)
+      .map(([k, v]) => `<span>${ic(k)} +${fmt(v as number)}</span>`)
+      .join('');
+    const art = r.artifact ? ARTIFACTS.find((a) => a.id === r.artifact) : null;
+    this.modal({
+      key: 'evresult',
+      html: `<h3>${r.win ? 'SUCCESS' : 'RESULT'}</h3>${r.slime ? `<img class="big" src="${slimeURL(r.slime, 0, 3)}" width="102" height="108" alt="">` : ''}<h1>${esc(r.title)}</h1><p style="color:var(--ink)">${esc(r.text)}</p>
+        ${art ? `<div class="card"><div class="tt" style="color:var(--gold)">유물: ${esc(art.name)}</div><div class="ds">${esc(art.desc)}</div></div>` : ''}
+        ${gains ? `<div class="costs" style="justify-content:center">${gains}</div>` : ''}
+        <div class="btnrow">${this.core.state.pendingEvents.length ? '<button class="btn primary" data-a="mnext">다음 사건</button>' : ''}<button class="btn" data-a="mclose">확인</button></div>`,
+      onAction: (a) => {
+        if (a === 'mnext') setTimeout(() => this.showExpEvent(), 0);
+        return true;
+      },
+    });
+  }
+
   private megaModal(id: MegaId) {
     const m = MEGASTRUCTURES[id];
     this.modal({
@@ -531,6 +596,17 @@ export class UI {
       if (!next) return '최고 문명 단계에 도달했어요.';
       const reqs = this.core.stageRequirements();
       return `<div style="color:var(--gold)">다음 단계: ${esc(next.name)}</div>${reqs.map((r) => `<div class="kv"><span>${r.done ? '✔' : '·'} ${esc(r.text)}</span><span>${fmt(Math.min(r.cur, r.need))}/${r.need}</span></div>`).join('')}${costHTML(this.core, next.cost)}`;
+    }
+    if (key === 'weather') {
+      const life = this.core.life;
+      const p = this.core.planets.active;
+      const w = life.weather(p);
+      const ws = life.weatherOf(p);
+      const night = life.isNight();
+      const tod = life.effectText(night ? NIGHT_EFFECT : DAY_EFFECT);
+      const eff = life.effectText(w.effect);
+      return `<div style="color:var(--gold)">${ic(night ? 'moon' : 'sun')} ${life.timeName()} ${life.clock()}</div><div class="hint" style="margin:3px 0">${night ? '밤' : '낮'} 효과: ${esc(tod)} · ${fmtTime(life.untilSwitch())} 뒤 ${night ? '해가 떠요' : '해가 져요'}</div>
+        <div style="color:var(--cyan);margin-top:6px">${ic(w.icon)} ${esc(p.name)}의 날씨: ${esc(w.name)}</div><div class="hint" style="margin:3px 0">${esc(w.desc)}</div>${eff ? `<div class="kv"><span>효과</span><span>${esc(eff)}</span></div>` : ''}<div class="kv"><span>남은 시간</span><span>약 ${fmtTime(Math.max(0, ws.until - this.core.state.time))}</span></div>${w.wet ? '<div class="hint">슬라임들이 우산을 써요</div>' : ''}${w.harsh ? '<div class="hint">궂은 날씨 — 일하는 슬라임의 기분이 조금 더 떨어져요 (용감한 슬라임은 오히려 힘이 나요)</div>' : ''}`;
     }
     if (key.startsWith('lock:')) return esc(key.slice(5));
     if (key.startsWith('txt:')) return esc(key.slice(4));
