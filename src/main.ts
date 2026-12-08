@@ -8,6 +8,7 @@ import { SaveManager } from './core/save';
 import { App } from './app';
 import { Sfx } from './audio/sfx';
 import { UI } from './ui/ui';
+import { setLang, applyDataLang, installDomTranslation } from './ui/i18n';
 import { Account } from './cloud/account';
 import { CloudSync } from './cloud/sync';
 import { initTex } from './render/tex';
@@ -63,6 +64,11 @@ async function boot() {
   const app = new App(core, sfx);
   core.sfxHandler = (n) => sfx.play(SFX_MAP[n] ?? n);
   sfx.setVolumes(core.state.settings.sfx, core.state.settings.music);
+
+  // 언어 — 영어면 게임 데이터 이름과 화면 글자를 바꿔 넣음
+  setLang(core.state.settings.lang);
+  applyDataLang();
+  installDomTranslation();
 
   const ui = new UI(app);
   app.cloud = new CloudSync(core, new Account(), ui);

@@ -186,6 +186,7 @@ export class PrestigeManager {
     next.online = JSON.parse(JSON.stringify(cur.online));
     next.story = 'prestige';
     next.stats.rebirths = next.meta.runs;
+    next.stats.tutorialOff = 1; // 다시 시작해도 튜토리얼은 다시 띄우지 않음
     next.history = [{ t: 0, text: `별의 씨앗이 새로운 섬에 떨어졌습니다. (${next.meta.runs}번째 시작)` }];
     const lv = next.meta.perks.start ?? 0;
     for (const [k, v] of Object.entries(START_BONUS)) next.resources[k as ResourceId] += (v as number) * lv;

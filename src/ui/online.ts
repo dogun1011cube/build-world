@@ -464,6 +464,7 @@ export class OnlineHub {
         <button class="btn small ${v.liked ? '' : 'gold'}" data-a="vlike" ${v.liked || me || this.busy ? 'disabled' : ''}>${ic('heart')} ${v.liked ? '좋아요 누름' : '좋아요'} ${v.likes}</button>
         ${!me && !friend ? `<button class="btn small" data-a="vfriend" ${this.busy ? 'disabled' : ''}>${ic('friends')} 친구 추가</button>` : ''}
         ${friend ? `<button class="btn small" data-a="vgift" ${canGift && !this.busy ? '' : 'disabled'}>${ic('gift')} ${canGift ? '선물' : '오늘 선물함'}</button>` : ''}
+        <button class="btn small" data-a="vphoto" title="사진 모드 (P)">${ic('star')} 사진</button>
         <button class="btn small primary" data-a="vback">돌아가기</button>
       </div>`;
   }
@@ -471,6 +472,9 @@ export class OnlineHub {
   /** 구경 막대·우편함 버튼 동작. 처리했으면 true */
   act(a: string, v: string): boolean {
     switch (a) {
+      case 'vphoto':
+        this.ui.photo.enter();
+        return true;
       case 'vback':
         this.ui.app.endVisit();
         this.ui.app.sfx.play('close');

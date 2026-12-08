@@ -13,6 +13,7 @@ import { renderFacilities, type FacTab } from './facilities';
 import { renderMarket, type RuleDraft, type MarketSel } from './economy';
 import { renderSeeds, seedsTabVisible } from './prestige';
 import type { OnTab } from './online';
+import { Notifier } from './notify';
 import { CHALLENGES, type ChallengeId, type PerkId } from '../data/prestige';
 import { renderDiplo, diploAct } from './diplo';
 import { renderDecor } from './decor';
@@ -728,6 +729,10 @@ export class Panels {
       ${sw('particlesHigh', '파티클 효과 많이', '끄면 연기·반짝임이 줄어 저사양 기기에서 부드러워요', s.particles === 'high')}
       ${sw('floaters', '떠오르는 숫자·아이콘', '채집·생산 시 떠오르는 표시', s.floaters)}
       ${sw('reduceMotion', '움직임 줄이기', '화면 흔들림과 큰 애니메이션을 줄여요', s.reduceMotion)}
+      <div class="switch"><span>언어 · Language<div class="ds">바꾸면 저장한 뒤 새로 불러와요 · Saves and reloads</div></span><select data-a="lang"><option value="ko" ${s.lang !== 'en' ? 'selected' : ''}>한국어</option><option value="en" ${s.lang === 'en' ? 'selected' : ''}>English</option></select></div>
+      <div class="sect">편의</div>
+      ${sw('notify', '브라우저 알림', Notifier.supported ? '창을 내려 둔 동안 건물 완공·탐사 귀환·저장고 가득 참을 알려 줘요 (브라우저가 열려 있을 때만)' : '이 브라우저는 알림을 지원하지 않아요', s.notify && Notifier.permission === 'granted')}
+      <div class="btnrow"><button class="btn small" data-a="photo">${ic('star')} 사진 모드 (P)</button><button class="btn small" data-a="tutreset">${ic('book')} 튜토리얼 다시 보기</button></div>
       <div class="sect">저장</div>
       ${sw('autosave', '자동 저장', '15초마다, 그리고 창을 닫을 때 저장해요', s.autosave)}
       ${sw('story', '이야기 컷신', '문명이 진화할 때 짧은 그림 이야기를 보여 줘요', s.story)}
@@ -736,7 +741,7 @@ export class Panels {
       <div class="btnrow"><button class="btn small danger" data-a="reset">새 게임 (모든 진행 삭제)</button></div>
       <div class="sect">조작법</div>
       <div class="ds" style="line-height:1.8">
-      · 클릭/탭: 채집 · 건물 선택 · 슬라임 쓰다듬기<br>· 드래그: 화면 이동 (건설 중에는 위치 지정)<br>· 휠 / 핀치 / Q·E: 확대·축소<br>· WASD·방향키: 화면 이동<br>· 우클릭 / ESC: 취소<br>· 단축키: B 건설 · Z 슬라임 · R 연구 · C 문명 · X 탐사 · H 업적 · G 은하 지도</div>
+      · 클릭/탭: 채집 · 건물 선택 · 슬라임 쓰다듬기<br>· 드래그: 화면 이동 (건설 중에는 위치 지정)<br>· 휠 / 핀치 / Q·E: 확대·축소<br>· WASD·방향키: 화면 이동<br>· 우클릭 / ESC: 취소<br>· 단축키: B 건설 · Z 슬라임 · F 시설 · R 연구 · C 문명 · X 탐사 · H 업적 · G 은하 지도 · P 사진 모드</div>
       <div class="sect">정보</div><div class="ds">Build World v0.1 — From One Slime to a Galaxy.<br>모든 그래픽과 사운드는 코드로 즉석 생성됩니다.</div>`;
   }
 
@@ -826,9 +831,27 @@ export class Panels {
       this.ui.online.onInput(a, t);
       return;
     }
+    if (a === 'lang') {
+      const l = t.value === 'en' ? 'en' : 'ko';
+      if (l === this.core.state.settings.lang) return;
+      this.core.state.settings.lang = l;
+      this.core.save();
+      location.reload();
+      return;
+    }
     if (a !== 'set') return;
     const s = this.core.state.settings;
     const k = t.dataset.v!;
+    if (k === 'notify') {
+      if (!t.checked) s.notify = false;
+      else
+        void this.ui.notifier.enable().then((ok) => {
+          s.notify = ok;
+          t.checked = ok;
+          this.render(false);
+        });
+      return;
+    }
     if (k === 'sfx' || k === 'music') s[k] = parseFloat(t.value);
     else if (k === 'particlesHigh') s.particles = t.checked ? 'high' : 'low';
     else if (k === 'floaters' || k === 'reduceMotion' || k === 'autosave' || k === 'story') s[k] = t.checked;
@@ -872,6 +895,14 @@ export class Panels {
         else this.render(false);
         return;
       }
+      case 'photo':
+        this.close();
+        this.ui.photo.enter();
+        return;
+      case 'tutreset':
+        this.ui.tutorial.restart();
+        this.close();
+        return;
       case 'facscope':
         this.facAll = v === 'all';
         sfx.play('click');

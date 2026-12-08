@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, type GameState, type CosmosState, type MetaState, type OnlineState } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, type GameState, type CosmosState, type MetaState, type OnlineState, type Settings } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -179,7 +179,7 @@ export class SaveManager {
       stats: typeof s.stats === 'object' && s.stats ? s.stats : {},
       wildNext: num(s.wildNext, 15),
       wild: null,
-      settings: { ...defaultSettings(), ...(typeof s.settings === 'object' ? s.settings : {}) },
+      settings: validSettings(s.settings),
       seenHints: arr<string>(s.seenHints),
       history: arr<any>(s.history),
       weather,
@@ -321,4 +321,23 @@ function validMeta(v: any): MetaState {
   out.challenges = arr<any>(v.challenges).filter((c, i, a) => CHALLENGES[c as keyof typeof CHALLENGES] && a.indexOf(c) === i);
   out.stories = arr<any>(v.stories).filter((c, i, a) => typeof c === 'string' && STORIES[c] && a.indexOf(c) === i);
   return out;
+}
+
+/** 설정 — 알 수 없는 값은 기본값으로 */
+function validSettings(v: unknown): Settings {
+  const d = defaultSettings();
+  const o = (typeof v === 'object' && v ? v : {}) as Partial<Record<keyof Settings, unknown>>;
+  const num = (x: unknown, def: number) => (typeof x === 'number' && isFinite(x) ? Math.max(0, Math.min(1, x)) : def);
+  const bool = (x: unknown, def: boolean) => (typeof x === 'boolean' ? x : def);
+  return {
+    sfx: num(o.sfx, d.sfx),
+    music: num(o.music, d.music),
+    particles: o.particles === 'low' ? 'low' : 'high',
+    floaters: bool(o.floaters, d.floaters),
+    reduceMotion: bool(o.reduceMotion, d.reduceMotion),
+    autosave: bool(o.autosave, d.autosave),
+    story: bool(o.story, d.story),
+    notify: bool(o.notify, d.notify),
+    lang: o.lang === 'en' ? 'en' : 'ko',
+  };
 }

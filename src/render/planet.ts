@@ -1641,6 +1641,37 @@ export class PlanetScene extends Phaser.Scene {
     return [this.cx + (px - this.sx()) / this.zoom, this.cy + (py - h / 2) / this.zoom];
   }
 
+  /** 월드 → 화면 좌표 */
+  toScreen(wx: number, wy: number): [number, number] {
+    return [(wx - this.cx) * this.zoom + this.sx(), (wy - this.cy) * this.zoom + this.scale.height / 2];
+  }
+
+  /** 튜토리얼 — 눌러 볼 곳의 화면 좌표 (채집할 나무·바위, 야생 슬라임) */
+  hintPoint(kind: 'gather' | 'wild'): { x: number; y: number } | null {
+    if (this.app.view !== 'planet' || this.app.visit || !this.sys.isActive()) return null;
+    if (kind === 'wild') {
+      if (!this.wild || !this.wild.img.visible) return null;
+      const [x, y] = this.toScreen(this.wild.img.x, this.wild.img.y - 10);
+      return { x, y };
+    }
+    const p = this.planet;
+    const core = this.core;
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const t of core.planets.tiles(p)) {
+      if (t.d > p.radius - 0.5 || !core.planets.isLand(p, t) || core.planets.buildingAt(p, t.x, t.y)) continue;
+      if (!core.gatherYield(t, p)) continue;
+      // 타일 한가운데(살짝 위)를 짚음 — 누르면 그 타일이 채집되도록. 슬라임이 가리고 있으면 건너뜀
+      const [wx, wy0] = W(t.x + 0.5, t.y + 0.5);
+      const wy = wy0 - 2;
+      if ([...this.slimes.values()].some((v) => v.img.visible && !v.inside && this.hitImage(v.img, wx, wy, 6))) continue;
+      if (this.wild && this.hitImage(this.wild.img, wx, wy, 8)) continue;
+      const [x, y] = this.toScreen(wx, wy);
+      const d = Math.hypot(x - this.sx(), y - this.scale.height / 2);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+    return best ? { x: best.x, y: best.y } : null;
+  }
+
   /** 화면에서 섬을 보여 줄 중심 x (오른쪽 패널이 열리면 왼쪽으로) */
   private sx(): number {
     return (this.scale.width - this.padR) / 2;

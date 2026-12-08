@@ -240,6 +240,10 @@ export interface Settings {
   autosave: boolean;
   /** 단계 컷신 보기 */
   story: boolean;
+  /** 브라우저 알림 (창을 내려 둔 동안) */
+  notify: boolean;
+  /** 화면 언어 */
+  lang: 'ko' | 'en';
 }
 
 export interface WildSlime {
@@ -363,7 +367,7 @@ export function emptyMissions(): MissionState {
 }
 
 export function defaultSettings(): Settings {
-  return { sfx: 0.6, music: 0.35, particles: 'high', floaters: true, reduceMotion: false, autosave: true, story: true };
+  return { sfx: 0.6, music: 0.35, particles: 'high', floaters: true, reduceMotion: false, autosave: true, story: true, notify: false, lang: 'ko' };
 }
 
 export function emptyResources(): Record<ResourceId, number> {

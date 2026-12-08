@@ -812,6 +812,7 @@ describe('core', () => {
     const next = core.prestige.makeNextState('tiny', 777);
     expect(next.meta.seeds).toBe(gain.total);
     expect(next.meta.runs).toBe(1);
+    expect(next.stats.tutorialOff).toBe(1);
     expect(next.meta.perks.prod).toBe(1);
     expect(next.meta.bestStage).toBe(6);
     expect(next.stage).toBe(1);

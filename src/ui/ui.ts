@@ -12,6 +12,9 @@ import { stageStory } from '../data/story';
 import { raidChip } from './diplo';
 import { challengeChip } from './prestige';
 import { OnlineHub } from './online';
+import { Tutorial } from './tutorial';
+import { PhotoMode } from './photo';
+import { Notifier } from './notify';
 import { currentObjective } from '../core/objectives';
 import { iconURL, ICON_NAMES } from '../art/icons';
 import { esc, ic, slimeURL, costHTML } from './util';
@@ -54,6 +57,9 @@ export class UI {
 
   story!: StoryPlayer;
   online!: OnlineHub;
+  tutorial!: Tutorial;
+  photo!: PhotoMode;
+  notifier!: Notifier;
 
   /** 컷신 재생 — 본 이야기로 기록 */
   playStory(id: string, then?: () => void) {
@@ -115,6 +121,9 @@ export class UI {
     this.info = new InfoCard(this, $('#info'));
     this.minimap = new Minimap(this.app);
     this.minimap.mount($('#hudRight'));
+    this.tutorial = new Tutorial(this, ui);
+    this.photo = new PhotoMode(this, ui);
+    this.notifier = new Notifier(this);
 
     ui.addEventListener('click', (e) => this.onClick(e));
     ui.addEventListener('input', (e) => this.onInput(e));
@@ -676,7 +685,7 @@ export class UI {
     tip.style.top = `${y}px`;
   }
 
-  private hideTip() {
+  hideTip() {
     this.tipTarget = null;
     $('#tip').classList.remove('open');
   }
@@ -717,6 +726,14 @@ export class UI {
   private onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
+    if (this.photo.active) {
+      if (k === 'escape' || k === 'p') this.photo.exit();
+      return;
+    }
+    if (k === 'p' && !this.modalCur && !e.ctrlKey && !e.metaKey) {
+      this.photo.enter();
+      return;
+    }
     if (this.app.visit) {
       if (k === 'escape' && !this.modalCur) this.app.endVisit();
       else if (k === 'escape') this.closeModal();
@@ -766,6 +783,14 @@ export class UI {
     if (el instanceof HTMLButtonElement && el.disabled) return;
     const a = el.dataset.a!;
     const v = el.dataset.v ?? '';
+    if (el.closest('#photobar')) {
+      this.photo.act(a);
+      return;
+    }
+    if (a === 'tutskip') {
+      this.tutorial.skip();
+      return;
+    }
     // 모달
     if (el.closest('#visitbar')) {
       this.online.act(a, v);
