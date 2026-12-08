@@ -654,7 +654,7 @@ export class UI {
       core.toast({ text: '이미 최적 배치예요', kind: 'info', icon: 'star' });
       return;
     }
-    const gain = r.before > 0.001 ? ` · 작업 효율 +${Math.round(((r.after - r.before) / r.before) * 100)}%` : '';
+    const gain = r.before > 0.001 && r.after > r.before ? ` · 작업 효율 +${Math.round(((r.after - r.before) / r.before) * 100)}%` : '';
     core.toast({ text: `최적 배치 완료! ${r.changed}마리 이동, ${r.assigned}마리 근무 중${gain}`, kind: 'good', icon: 'star' });
     this.refresh();
   }

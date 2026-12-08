@@ -196,13 +196,33 @@ describe('core', () => {
     const r = core.slimes.optimize(p);
     expect(r.after).toBeGreaterThan(r.before);
     const typeOf = (sp: string) => { const s = core.state.slimes.find((x) => x.species === sp)!; return p.buildings.find((b) => b.id === s.building)?.type; };
+    // 1순위: 빈자리를 모두 채움 — 슬라임 3마리, 자리 3개(+본부 등)면 전원 근무
+    const free = () => p.buildings.filter((b) => b.progress >= 1).reduce((a, b) => a + core.buildings.slots(b) - b.slimes.length, 0);
+    expect(core.state.slimes.every((s) => s.building != null)).toBe(true);
+    // 2순위: 성향이 맞는 곳으로 — 광물 슬라임은 채굴장
     expect(typeOf('mineral')).toBe('miningPit');
-    expect(typeOf('jelly')).toBe('forager');
-    // 성향이 맞는 건물이 없으면 쉬게 둠 (자체 생산이 더 이득)
-    expect(typeOf('botanical')).toBeUndefined();
     // 다시 돌리면 더 바꿀 것이 없음
     expect(core.slimes.optimize(p).changed).toBe(0);
     for (const b of p.buildings) expect(b.slimes.length).toBeLessThanOrEqual(core.buildings.slots(b));
+    // 슬라임이 자리보다 많으면 자리를 모두 채우고, 남는 건 쉬게 둠
+    for (let i = 0; i < 6; i++) core.slimes.create('jelly', p, { level: 1 });
+    core.slimes.optimize(p);
+    expect(free()).toBe(0);
+    expect(typeOf('mineral')).toBe('miningPit');
+  });
+
+  it('optimal placement fills slots even when no trait matches', () => {
+    const core = new GameCore(GameCore.newState(12));
+    const p = core.planets.active;
+    for (const type of ['miningPit', 'miningPit'] as BuildingId[]) {
+      const spot = findSpot(core, type)!;
+      core.buildings.place(type, spot.x, spot.y, { free: true, instant: true });
+    }
+    core.slimes.create('botanical', p, { level: 2 });
+    for (let i = 0; i < 5; i++) core.step(0.2);
+    core.slimes.optimize(p);
+    // 성향이 맞지 않아도 빼지 않고 배치
+    expect(core.state.slimes.every((s) => s.building != null)).toBe(true);
   });
 
   it('facility overview reports what each building is doing', () => {

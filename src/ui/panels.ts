@@ -276,8 +276,8 @@ export class Panels {
     const shrine = core.slimes.shrineBonus(p);
     let html = `<div class="card"><div class="kv"><span>${esc(p.name)}의 슬라임</span><span>${mine.length} / ${cap}</span></div>${bar(mine.length / Math.max(1, cap))}
       <div class="ds" style="margin-top:6px">시너지 — 다양성 ${species}종 <b style="color:var(--green)">${div ? pct(div) : '없음'}</b> <span class="meta">(3·5·8종에서 +5·10·20% 행성 전체 생산)</span>${fams.length ? `<br>가족 보너스: ${fams.map((f) => SLIMES[f].name).join(', ')} 대기 생산 ×1.5` : '<br>같은 종 3마리 이상이면 가족 보너스 (대기 생산 ×1.5)'}${shrine ? `<br>슬라임 사당: 작업 보너스 ${pct(shrine)}` : ''}</div>
-      <div class="btnrow"><button class="btn small primary" data-a="optimize" title="모든 슬라임을 생산 가치가 가장 커지도록 다시 배치해요">${ic('star')} 최적 배치</button><button class="btn small" data-a="tab" data-v="slimes:hatch">${ic('egg')} 부화하기</button></div>
-      <div class="ds meta">${core.mods.features.has('autoAssign') ? '자동화 연구 완료 — 쉬는 슬라임이 빈자리에 자동 배치돼요.' : '최적 배치는 성향·레벨·건물 생산량·부족한 자원을 따져 계산해요.'}</div></div>`;
+      <div class="btnrow"><button class="btn small primary" data-a="optimize" title="빈자리를 모두 채운 뒤, 성향이 맞는 건물로 다시 배치해요">${ic('star')} 최적 배치</button><button class="btn small" data-a="tab" data-v="slimes:hatch">${ic('egg')} 부화하기</button></div>
+      <div class="ds meta">${core.mods.features.has('autoAssign') ? '자동화 연구 완료 — 쉬는 슬라임이 빈자리에 자동 배치돼요.' : '최적 배치는 먼저 빈자리를 모두 채우고, 그다음 성향·레벨·건물 생산량·부족한 자원을 따져 자리를 정해요.'}</div></div>`;
     const sel = this.selSlime !== null ? core.slimes.get(this.selSlime) : undefined;
     if (sel && sel.planet === p.id) html += this.slimeDetail(sel);
     if (!mine.length) return html + '<div class="empty">이 행성에는 아직 슬라임이 없어요.<br>야생 슬라임을 찾거나 부화장에서 부화시키세요.</div>';

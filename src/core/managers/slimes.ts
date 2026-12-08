@@ -212,28 +212,36 @@ export class SlimeManager {
       const { out, parts } = res.buildingRates(p, b);
       const local = 1 + parts.adj + parts.slime + parts.aura;
       const eff = plan.find((e) => e.kind === 'building' && e.id === b.id)?.eff ?? 1;
-      const unit = (worth(out) / Math.max(0.01, local)) * slimeMult * Math.max(0.25, eff);
-      if (unit > 0) targets.push({ id: b.id, aff: def.affinity, unit, slots });
+      // 생산이 없는 건물(우주항·천문대 등)도 자리를 채우되, 성향이 맞는 슬라임이 가도록 작은 기본 가치를 줌
+      const unit = Math.max(0.05, (worth(out) / Math.max(0.01, local)) * slimeMult * Math.max(0.25, eff));
+      targets.push({ id: b.id, aff: def.affinity, unit, slots });
     }
     // 건물에서 일하면 자체 생산이 일부 줄어듦
     const loss = slimes.map((s) => worth(res.slimeRates(p, { ...s, building: null })) * (1 - WORKING_PASSIVE));
     const cols: number[] = [];
     for (let t = 0; t < targets.length; t++) for (let k = 0; k < targets[t].slots; k++) cols.push(t);
-    const value = slimes.map((s, i) => {
-      const row = cols.map((t) => slimeContribution(s, targets[t].aff) * targets[t].unit - loss[i]);
-      for (let k = 0; k < slimes.length; k++) row.push(0); // 배치 안 함
-      return row;
+    const base = slimes.map((s, i) => cols.map((t) => slimeContribution(s, targets[t].aff) * targets[t].unit - loss[i]));
+    // 1순위: 빈자리를 모두 채움 (배치 수 최대) · 2순위: 그 안에서 성향·생산 가치가 가장 큰 조합
+    // 자리마다 아주 큰 보너스를 더하면, 가치 합보다 배치 수가 항상 먼저 비교됨
+    const FILL = 1 + 2 * base.reduce((a, row) => a + row.reduce((m, v) => Math.max(m, Math.abs(v)), 0), 0);
+    const value = base.map((row) => {
+      const r = row.map((v) => v + FILL);
+      for (let k = 0; k < slimes.length; k++) r.push(0); // 배치 안 함 (자리가 모자랄 때만)
+      return r;
     });
     const valueOf = (s: SlimeInst, i: number, bid: number | null) => {
       const t = targets.find((x) => x.id === bid);
       return t ? slimeContribution(s, t.aff) * t.unit - loss[i] : 0;
     };
+    const countOf = (ids: (number | null)[]) => ids.filter((id) => id != null && targets.some((t) => t.id === id)).length;
     const before = slimes.reduce((a, s, i) => a + valueOf(s, i, s.building), 0);
+    const beforeN = countOf(slimes.map((s) => s.building));
     const pick = maxAssignment(value);
-    const next = slimes.map((_, i) => (pick[i] >= 0 && pick[i] < cols.length && value[i][pick[i]] > 1e-9 ? targets[cols[pick[i]]].id : null));
+    const next = slimes.map((_, i) => (pick[i] >= 0 && pick[i] < cols.length ? targets[cols[pick[i]]].id : null));
     const after = slimes.reduce((a, s, i) => a + valueOf(s, i, next[i]), 0);
-    // 개선이 없으면 그대로 둠 (불필요한 이동 방지)
-    if (after <= before + 1e-9) return { changed: 0, assigned: slimes.filter((s) => s.building != null).length, before, after: before };
+    const afterN = countOf(next);
+    // 더 채우지도, 더 좋아지지도 않으면 그대로 둠 (불필요한 이동 방지)
+    if (afterN < beforeN || (afterN === beforeN && after <= before + 1e-9)) return { changed: 0, assigned: slimes.filter((s) => s.building != null).length, before, after: before };
     let changed = 0;
     for (const b of p.buildings) b.slimes = [];
     slimes.forEach((s, i) => {
