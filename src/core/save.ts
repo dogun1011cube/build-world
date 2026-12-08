@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, type GameState, type CosmosState } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, type GameState, type CosmosState, type MetaState } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -7,6 +7,8 @@ import { BIOMES, STAGES } from '../data/planets';
 import { TECH_MAP } from '../data/research';
 import { PLANTABLE, ORNAMENTS } from '../data/terra';
 import { CIVS, BOSSES } from '../data/cosmos';
+import { PERKS, CHALLENGES } from '../data/prestige';
+import { STORIES } from '../data/story';
 
 export const SAVE_KEY = 'buildworld.save';
 const BACKUP_KEY = 'buildworld.save.backup';
@@ -186,11 +188,18 @@ export class SaveManager {
       rules,
       market,
       cosmos,
+      meta: validMeta(s.meta),
+      challenge:
+        s.challenge && CHALLENGES[s.challenge.id as keyof typeof CHALLENGES]
+          ? { id: s.challenge.id, start: num(s.challenge.start, 0), done: !!s.challenge.done, failed: !!s.challenge.failed }
+          : null,
+      story: typeof s.story === 'string' && STORIES[s.story] ? s.story : null,
     };
     for (const n of st.nodes) {
       if (n.civ && !CIVS[n.civ]) delete n.civ;
       if (n.boss && !BOSSES[n.boss]) delete n.boss;
     }
+    st.meta.bestStage = Math.max(st.meta.bestStage, st.stage);
     // nextId가 기존 id보다 커야 함
     const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id), ...pendingEvents.map((e) => e.id), ...rules.map((r) => r.id));
     st.nextId = Math.max(st.nextId, maxId + 1);
@@ -274,5 +283,24 @@ function validCosmos(v: any): CosmosState {
   out.raidIn = n(v.raidIn, -1, -1);
   out.raids = n(v.raids, 0, 0) | 0;
   out.last = v.last && typeof v.last.text === 'string' ? { won: !!v.last.won, text: v.last.text, t: n(v.last.t, 0) } : null;
+  return out;
+}
+
+function validMeta(v: any): MetaState {
+  const out = emptyMeta();
+  if (!v || typeof v !== 'object') return out;
+  const n = (x: unknown, d: number, lo = 0) => (typeof x === 'number' && isFinite(x) ? Math.max(lo, Math.floor(x)) : d);
+  out.seeds = n(v.seeds, 0);
+  out.earned = Math.max(out.seeds, n(v.earned, 0));
+  out.runs = n(v.runs, 0);
+  out.bestStage = Math.min(STAGES.length, n(v.bestStage, 1, 1));
+  if (v.perks && typeof v.perks === 'object') {
+    for (const [k, lv] of Object.entries(v.perks)) {
+      const def = PERKS[k as keyof typeof PERKS];
+      if (def && typeof lv === 'number' && lv > 0) out.perks[def.id] = Math.min(def.max, Math.floor(lv));
+    }
+  }
+  out.challenges = arr<any>(v.challenges).filter((c, i, a) => CHALLENGES[c as keyof typeof CHALLENGES] && a.indexOf(c) === i);
+  out.stories = arr<any>(v.stories).filter((c, i, a) => typeof c === 'string' && STORIES[c] && a.indexOf(c) === i);
   return out;
 }

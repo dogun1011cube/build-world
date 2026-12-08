@@ -128,7 +128,7 @@ function rowHTML(core: GameCore, r: FacRow, opts: { planetName: boolean; selecte
   const { b, def, p } = r;
   let detail = '';
   if (r.status === 'build') {
-    detail = `${bar(r.b.progress)}<div class="meta">남은 시간 ${fmtTime((1 - b.progress) * def.buildTime)}</div>`;
+    detail = `${bar(r.b.progress)}<div class="meta">남은 시간 ${fmtTime((1 - b.progress) * def.buildTime * core.prestige.buildMult())}</div>`;
   } else if (r.status === 'paused') {
     detail = `<div class="fnote">생산도 소비도 멈췄어요 <button class="btn small" data-a="unpause" data-v="${b.id}">다시 가동</button></div>`;
   } else {

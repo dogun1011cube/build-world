@@ -11,6 +11,8 @@ import { SaveManager } from '../core/save';
 import { accountError } from '../cloud/account';
 import { renderFacilities, type FacTab } from './facilities';
 import { renderMarket, type RuleDraft, type MarketSel } from './economy';
+import { renderSeeds, seedsTabVisible } from './prestige';
+import { CHALLENGES, type ChallengeId, type PerkId } from '../data/prestige';
 import { renderDiplo, diploAct } from './diplo';
 import { renderDecor } from './decor';
 import { BEAUTY_TIERS } from '../data/terra';
@@ -51,6 +53,7 @@ export class Panels {
   private facAll = false;
   private ruleDraft: RuleDraft = { res: 'energy', op: 'below', pct: 25, action: 'pause', target: null };
   private mkSel: MarketSel = { sell: 'minerals', buy: 'energy', pct: 25 };
+  private pchal: ChallengeId | null = null;
   private selSlime: number | null = null;
   private fuseA: number | null = null;
   private fuseB: number | null = null;
@@ -467,14 +470,15 @@ export class Panels {
       .map((t) => {
         const s = core.research.status(t);
         const lock = core.research.lockReason(t);
-        const afford = core.res.canAfford(t.cost);
-        const capHit = core.res.exceedsCap(t.cost);
+        const tcost = core.research.cost(t);
+        const afford = core.res.canAfford(tcost);
+        const capHit = core.res.exceedsCap(tcost);
         return `<div class="card tech ${s === 'done' ? 'done' : s === 'available' ? 'avail' : 'lock'}">
           <div class="ico">${ic(s === 'done' ? 'star' : s === 'available' ? 'research' : 'lock')}</div>
           <div style="flex:1;min-width:0">
             <div class="row" style="justify-content:space-between"><span class="tt">${t.key ? '<span style="color:var(--gold)">★</span> ' : ''}${esc(t.name)}</span><span><span class="tag">${BRANCH_NAMES[t.branch]}</span><span class="tag">${t.stage}단계</span></span></div>
             <div class="ds">${esc(t.desc)}</div>
-            ${s === 'done' ? '<div class="ds" style="color:var(--green)">연구 완료</div>' : costHTML(core, t.cost)}
+            ${s === 'done' ? '<div class="ds" style="color:var(--green)">연구 완료</div>' : costHTML(core, tcost)}
             ${s === 'locked' && lock ? `<div class="ds" style="color:var(--red)">${esc(lock)}</div>` : ''}
             ${s === 'available' && capHit ? `<div class="ds" style="color:var(--amber)">${RESOURCES[capHit].name} 저장 한도 부족</div>` : ''}
           </div>
@@ -488,8 +492,10 @@ export class Panels {
 
   // ───────────────────────── 문명 ─────────────────────────
   private renderCiv(): [string, string] {
-    const tabs = this.tabBtn('civ', 'overview', '진화') + this.tabBtn('civ', 'economy', '생산 현황') + (this.core.market.unlocked ? this.tabBtn('civ', 'market', '시장') : '') + this.tabBtn('civ', 'planets', '행성') + this.tabBtn('civ', 'history', '기록');
+    const tabs = this.tabBtn('civ', 'overview', '진화') + this.tabBtn('civ', 'economy', '생산 현황') + (this.core.market.unlocked ? this.tabBtn('civ', 'market', '시장') : '') + this.tabBtn('civ', 'planets', '행성') + (seedsTabVisible(this.core) ? this.tabBtn('civ', 'seeds', '별의 씨앗', this.core.state.meta.seeds || undefined) : '') + this.tabBtn('civ', 'history', '기록');
     let c = '';
+    if (this.tab.civ === 'seeds') c = renderSeeds(this.core, this.pchal);
+    else
     if (this.tab.civ === 'market') c = renderMarket(this.core, this.mkSel);
     else if (this.tab.civ === 'economy') c = this.renderEconomy();
     else if (this.tab.civ === 'history') c = this.renderHistory();
@@ -718,6 +724,7 @@ export class Panels {
       ${sw('reduceMotion', '움직임 줄이기', '화면 흔들림과 큰 애니메이션을 줄여요', s.reduceMotion)}
       <div class="sect">저장</div>
       ${sw('autosave', '자동 저장', '15초마다, 그리고 창을 닫을 때 저장해요', s.autosave)}
+      ${sw('story', '이야기 컷신', '문명이 진화할 때 짧은 그림 이야기를 보여 줘요', s.story)}
       <div class="btnrow"><button class="btn small primary" data-a="savenow">지금 저장</button><button class="btn small" data-a="export">내보내기</button><button class="btn small" data-a="import">불러오기</button></div>
       <textarea id="saveText" placeholder="내보내기를 누르면 저장 코드가 여기에 나타나요. 다른 기기에서 붙여넣고 불러오기를 누르세요."></textarea>
       <div class="btnrow"><button class="btn small danger" data-a="reset">새 게임 (모든 진행 삭제)</button></div>
@@ -814,7 +821,7 @@ export class Panels {
     const k = t.dataset.v!;
     if (k === 'sfx' || k === 'music') s[k] = parseFloat(t.value);
     else if (k === 'particlesHigh') s.particles = t.checked ? 'high' : 'low';
-    else if (k === 'floaters' || k === 'reduceMotion' || k === 'autosave') s[k] = t.checked;
+    else if (k === 'floaters' || k === 'reduceMotion' || k === 'autosave' || k === 'story') s[k] = t.checked;
     this.core.events.emit('settings');
   }
 
@@ -1096,6 +1103,34 @@ export class Panels {
           SaveManager.save(st);
           location.reload();
         });
+        return;
+      }
+      case 'pchal':
+        this.pchal = (v || null) as ChallengeId | null;
+        break;
+      case 'perk':
+        core.prestige.buyPerk(v as PerkId);
+        break;
+      case 'story':
+        this.close();
+        this.ui.playStory(v);
+        return;
+      case 'prestige': {
+        if (!core.prestige.canPrestige()) return;
+        const gain = core.prestige.seeds().total;
+        const ch = this.pchal;
+        this.ui.confirm(
+          '새로운 시작',
+          `문명을 별빛으로 돌려보내고 새 은하에서 처음부터 시작할까요?<br>별의 씨앗 <b style="color:var(--gold)">+${gain}</b>${ch ? `<br>도전: <b>${esc(CHALLENGES[ch].name)}</b> — ${esc(CHALLENGES[ch].rule)}` : ''}<br><span class="hint">행성·건물·자원·슬라임·연구는 사라지고, 별의 씨앗·영구 보너스·도감·업적은 남아요.</span>`,
+          '새로 시작하기',
+          () => {
+            const next = core.prestige.makeNextState(ch);
+            SaveManager.save(next);
+            (window as unknown as { __noSave?: boolean }).__noSave = true;
+            location.reload();
+          },
+          true,
+        );
         return;
       }
       case 'reset':

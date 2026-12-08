@@ -21,6 +21,11 @@ beforeAll(() => {
   (globalThis as any).performance ??= { now: () => Date.now() };
 });
 
+/** 진화 요건을 강제로 채움 (테스트용) */
+function vi_force(core: GameCore) {
+  core.stageRequirements = () => [];
+}
+
 function findSpot(core: GameCore, type: BuildingId): { x: number; y: number } | null {
   const p = core.planets.active;
   const def = BUILDINGS[type];
@@ -769,6 +774,95 @@ describe('core', () => {
     const c3 = new GameCore(old);
     expect(c3.state.cosmos.civs.length).toBe(3);
     expect(c3.state.nodes.filter((n) => n.kind === 'alien').length).toBe(3);
+  });
+
+  it('prestige: star seeds, permanent perks, challenges and stories', () => {
+    const core = new GameCore(GameCore.newState(51));
+    const st = core.state;
+    expect(st.story).toBe('s1');
+    expect(core.prestige.canPrestige()).toBe(false);
+    expect(core.prestige.seeds().total).toBe(0);
+    st.stage = 6;
+    st.megas.push({ id: 'dysonRing', progress: 1, done: true });
+    st.cosmos.bosses[0].defeated = true;
+    const gain = core.prestige.seeds();
+    expect(core.prestige.canPrestige()).toBe(true);
+    expect(gain.total).toBe(5 + 4 + 3 + Math.floor(st.techs.length / 8));
+    // 씨앗으로 영구 보너스 구매
+    st.meta.seeds = 30;
+    core.recomputeModifiers();
+    const all0 = core.mods.all;
+    expect(core.prestige.buyPerk('prod')).toBe(true);
+    expect(st.meta.seeds).toBe(27);
+    expect(core.mods.all).toBeCloseTo(all0 + 0.1);
+    expect(core.prestige.buyPerk('build')).toBe(true);
+    expect(core.prestige.buildMult()).toBeCloseTo(0.85);
+    expect(core.prestige.buyPerk('start')).toBe(true);
+    expect(core.prestige.buyPerk('slime')).toBe(true);
+    expect(core.prestige.buyPerk('research')).toBe(true);
+    const tech = TECHS.find((t) => t.stage === 2)!;
+    expect(core.research.cost(tech).research).toBe(Math.ceil(tech.cost.research! * 0.92));
+    st.meta.seeds = 0;
+    expect(core.prestige.buyPerk('prod')).toBe(false);
+    st.achievements.push('gatherer');
+    st.discovered.push('crystal');
+    st.meta.stories.push('s1', 's2');
+    // 새로운 시작 — 도전 '작은 섬'
+    const next = core.prestige.makeNextState('tiny', 777);
+    expect(next.meta.seeds).toBe(gain.total);
+    expect(next.meta.runs).toBe(1);
+    expect(next.meta.perks.prod).toBe(1);
+    expect(next.meta.bestStage).toBe(6);
+    expect(next.stage).toBe(1);
+    expect(next.planets.length).toBe(1);
+    expect(next.planets[0].buildings.length).toBe(0);
+    expect(next.achievements).toContain('gatherer');
+    expect(next.discovered).toContain('crystal');
+    expect(next.story).toBe('prestige');
+    expect(next.challenge!.id).toBe('tiny');
+    expect(next.resources.minerals).toBe(25 + 60);
+    // 지금 상태는 그대로
+    expect(st.stage).toBe(6);
+    const c2 = new GameCore(SaveManager.parse(SaveManager.serialize(next))!);
+    expect(c2.state.meta.perks.prod).toBe(1);
+    expect(c2.mods.all).toBeCloseTo(0.1);
+    expect(c2.state.slimes.length).toBe(2); // 오랜 친구들 1레벨
+    expect(c2.prestige.buildMult()).toBeCloseTo(0.85);
+    // 작은 섬 — 섬이 정착지 크기 이상으로 넓어지지 않음, 목표 단계에서 성공
+    c2.state.stage = 4;
+    for (const r of Object.keys(c2.state.resources) as (keyof typeof c2.state.resources)[]) c2.state.resources[r] = 1e9;
+    const home = c2.planets.home();
+    expect(c2.prestige.radiusCap(8)).toBeCloseTo(5.3);
+    vi_force(c2);
+    expect(c2.advanceStage()).toBe(true);
+    expect(home.radius).toBeLessThanOrEqual(5.3 + 1e-6);
+    expect(c2.state.challenge!.done).toBe(true);
+    expect(c2.state.meta.seeds).toBe(gain.total + 12);
+    expect(c2.state.meta.challenges).toContain('tiny');
+    expect(c2.state.stats.challengesDone).toBe(1);
+    // 다른 도전 규칙
+    const n2 = new GameCore(GameCore.newState(52));
+    n2.state.challenge = { id: 'night', start: 0, done: false, failed: false };
+    expect(n2.life.isNight(0)).toBe(true);
+    n2.state.challenge = { id: 'lonely', start: 0, done: false, failed: false };
+    expect(n2.slimes.capacity(n2.planets.home())).toBe(1);
+    n2.state.challenge = { id: 'poor', start: 0, done: false, failed: false };
+    n2.recomputeModifiers();
+    expect(n2.mods.all).toBeCloseTo(-0.3);
+    n2.state.challenge = { id: 'rush', start: 0, done: false, failed: false };
+    n2.state.time = 45 * 60 + 1;
+    n2.prestige.step();
+    expect(n2.state.challenge.failed).toBe(true);
+    // 예전 세이브 — 메타 없음
+    const raw = JSON.parse(SaveManager.serialize(GameCore.newState(53)));
+    raw.v = 5;
+    delete raw.state.meta;
+    delete raw.state.challenge;
+    delete raw.state.story;
+    const old = SaveManager.parse(JSON.stringify(raw))!;
+    expect(old.meta.seeds).toBe(0);
+    expect(old.challenge).toBeNull();
+    expect(old.story).toBeNull();
   });
 
   it('rejects corrupted saves gracefully', () => {

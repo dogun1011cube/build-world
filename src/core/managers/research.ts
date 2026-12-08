@@ -47,13 +47,18 @@ export class ResearchManager {
   research(id: string): boolean {
     const t = TECH_MAP[id];
     if (!t || this.status(t) !== 'available') return false;
-    if (!this.core.res.spend(t.cost)) return false;
+    if (!this.core.res.spend(this.cost(t))) return false;
     this.core.state.techs.push(id);
     this.core.recomputeModifiers();
     this.core.events.emit('research', id);
     this.core.sfx('research');
     this.core.toast({ text: `연구 완료: ${t.name}`, kind: 'good', icon: 'research' });
     return true;
+  }
+
+  /** 영구 보너스가 반영된 연구 비용 */
+  cost(t: TechDef) {
+    return this.core.prestige ? this.core.prestige.researchCost(t.cost) : t.cost;
   }
 
   availableCount(): number {
@@ -131,6 +136,14 @@ export class ResearchManager {
         case 'shipSpeed': m.shipSpeed += e.value; break;
         case 'slimeBonus': m.slimeBonus += e.value; break;
       }
+    }
+    // 별의 씨앗 영구 보너스 · 도전 규칙
+    if (this.core.prestige) {
+      const pm = this.core.prestige.mods();
+      m.all += pm.all;
+      m.range += pm.range;
+      m.shipSpeed += pm.shipSpeed;
+      m.hatchLuck += pm.hatchLuck;
     }
     m.costReduction = Math.min(0.6, m.costReduction);
     return m;

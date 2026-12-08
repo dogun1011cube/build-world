@@ -396,7 +396,7 @@ export class CosmosManager {
       planet: target.id,
       arrive: st.time + PIRATE.warn,
       power,
-      demand: { alloy: nice(power * 3), energy: nice(power * 8) },
+      demand: { alloy: nice(power * 3 * this.core.prestige.tributeMult()), energy: nice(power * 8 * this.core.prestige.tributeMult()) },
       ships: Math.max(1, Math.min(6, Math.round(power / 35))),
       gang: PIRATE_NAMES[this.cs.raids % PIRATE_NAMES.length],
     };

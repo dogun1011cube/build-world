@@ -7,7 +7,10 @@ import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime, type ResMap, type Res
 import { STAGES, MEGASTRUCTURES, BIOMES, ARTIFACTS } from '../data/planets';
 import { SLIMES, RARITY_NAMES, RARITY_COLORS, AFFINITY_NAMES, type SlimeId } from '../data/slimes';
 import { BUILDINGS, type BuildingId } from '../data/buildings';
+import { StoryPlayer } from './story';
+import { stageStory } from '../data/story';
 import { raidChip } from './diplo';
+import { challengeChip } from './prestige';
 import { currentObjective } from '../core/objectives';
 import { iconURL, ICON_NAMES } from '../art/icons';
 import { esc, ic, slimeURL, costHTML } from './util';
@@ -48,6 +51,26 @@ export class UI {
     this.core = app.core;
   }
 
+  story!: StoryPlayer;
+
+  /** 컷신 재생 — 본 이야기로 기록 */
+  playStory(id: string, then?: () => void) {
+    const seen = this.core.state.meta.stories;
+    if (!seen.includes(id)) seen.push(id);
+    this.story.play(id, then);
+  }
+
+  /** 시작할 때 — 새 게임이면 프롤로그 뒤 안내, 환생 직후면 새 시작 이야기 */
+  startup(isNew: boolean) {
+    const id = this.core.state.story;
+    this.core.state.story = null;
+    const after = () => {
+      if (isNew) this.welcomeModal();
+    };
+    if (id && this.core.state.settings.story) this.playStory(id, after);
+    else after();
+  }
+
   mount() {
     const ui = document.createElement('div');
     ui.id = 'ui';
@@ -58,6 +81,7 @@ export class UI {
         <div class="wxchip frame" data-tip="weather"></div>
         <div class="objective frame" data-a="objective"></div>
         <div class="raidchip frame" data-a="raid" style="display:none"></div>
+        <div class="chalchip frame" data-a="chal" style="display:none"></div>
       </div>
       <div id="hudRight">
         <div class="viewtoggle frame">
@@ -80,6 +104,7 @@ export class UI {
       <div id="debug" class="frame"></div>`;
     document.body.appendChild(ui);
     this.root = ui;
+    this.story = new StoryPlayer(ui, (n) => this.app.sfx.play(n as never));
     this.buildTopbar();
     this.buildDock();
     this.panels = new Panels(this, $('#panel'));
@@ -109,7 +134,11 @@ export class UI {
 
     const ev = this.core.events;
     ev.on('toast', (t: ToastMsg) => this.toast(t));
-    ev.on('stage', (lv: number) => this.stageModal(lv));
+    ev.on('stage', (lv: number) => {
+      const id = stageStory(lv);
+      if (id && this.core.state.settings.story) this.playStory(id, () => this.stageModal(lv));
+      else this.stageModal(lv);
+    });
     ev.on('discovery', (sp: SlimeId) => this.discoveryModal(sp));
     ev.on('expeditionDone', (r: ExpeditionReport) => this.reportModal(r));
     ev.on('achievement', (a: AchievementDef) => this.achievementToast(a));
@@ -255,6 +284,10 @@ export class UI {
     const rh = raidChip(this.core);
     rel.style.display = rh ? '' : 'none';
     if (rh && rel.innerHTML !== rh) rel.innerHTML = rh;
+    const cel = $('.chalchip', this.root);
+    const ch = challengeChip(this.core);
+    cel.style.display = ch ? '' : 'none';
+    if (ch && cel.innerHTML !== ch) cel.innerHTML = ch;
     const obj = currentObjective(this.core);
     const oel = $('.objective', this.root);
     if (!obj) {
@@ -640,7 +673,7 @@ export class UI {
       const night = life.isNight();
       const tod = life.effectText(night ? NIGHT_EFFECT : DAY_EFFECT);
       const eff = life.effectText(w.effect);
-      return `<div style="color:var(--gold)">${ic(night ? 'moon' : 'sun')} ${life.timeName()} ${life.clock()}</div><div class="hint" style="margin:3px 0">${night ? '밤' : '낮'} 효과: ${esc(tod)} · ${fmtTime(life.untilSwitch())} 뒤 ${night ? '해가 떠요' : '해가 져요'}</div>
+      return `<div style="color:var(--gold)">${ic(night ? 'moon' : 'sun')} ${life.timeName()} ${life.clock()}</div><div class="hint" style="margin:3px 0">${night ? '밤' : '낮'} 효과: ${esc(tod)} · ${isFinite(life.untilSwitch()) ? `${fmtTime(life.untilSwitch())} 뒤 ${night ? '해가 떠요' : '해가 져요'}` : '도전이 끝날 때까지 해가 뜨지 않아요'}</div>
         <div style="color:var(--cyan);margin-top:6px">${ic(w.icon)} ${esc(p.name)}의 날씨: ${esc(w.name)}</div><div class="hint" style="margin:3px 0">${esc(w.desc)}</div>${eff ? `<div class="kv"><span>효과</span><span>${esc(eff)}</span></div>` : ''}<div class="kv"><span>남은 시간</span><span>약 ${fmtTime(Math.max(0, ws.until - this.core.state.time))}</span></div>${w.wet ? '<div class="hint">슬라임들이 우산을 써요</div>' : ''}${w.harsh ? '<div class="hint">궂은 날씨 — 일하는 슬라임의 기분이 조금 더 떨어져요 (용감한 슬라임은 오히려 힘이 나요)</div>' : ''}`;
     }
     if (key.startsWith('lock:')) return esc(key.slice(5));
@@ -718,6 +751,10 @@ export class UI {
       case 'raid':
         this.panels.open('explore');
         this.panels.act('tab', 'explore:diplo', el);
+        return;
+      case 'chal':
+        this.panels.open('civ');
+        this.panels.act('tab', 'civ:seeds', el);
         return;
       case 'objective': {
         const menu = el.dataset.v;

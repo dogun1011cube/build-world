@@ -6,8 +6,9 @@ import type { MegaId } from '../data/research';
 import type { Affinity } from '../data/slimes';
 import type { TraitId, WeatherId } from '../data/life';
 import type { BossId, CivId } from '../data/cosmos';
+import type { ChallengeId, PerkId } from '../data/prestige';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface BuildingInst {
   id: number;
@@ -237,6 +238,8 @@ export interface Settings {
   floaters: boolean;
   reduceMotion: boolean;
   autosave: boolean;
+  /** 단계 컷신 보기 */
+  story: boolean;
 }
 
 export interface WildSlime {
@@ -286,6 +289,39 @@ export interface GameState {
   rules: AutoRule[];
   market: MarketState;
   cosmos: CosmosState;
+  /** 환생해도 남는 기록 */
+  meta: MetaState;
+  /** 진행 중인 도전 */
+  challenge: ChallengeState | null;
+  /** 불러온 뒤 보여 줄 컷신 */
+  story: string | null;
+}
+
+export interface MetaState {
+  /** 가진 별의 씨앗 */
+  seeds: number;
+  /** 지금까지 얻은 별의 씨앗 */
+  earned: number;
+  /** 환생 횟수 */
+  runs: number;
+  perks: Partial<Record<PerkId, number>>;
+  bestStage: number;
+  /** 완료한 도전 */
+  challenges: ChallengeId[];
+  /** 본 컷신 */
+  stories: string[];
+}
+
+export interface ChallengeState {
+  id: ChallengeId;
+  /** 시작한 게임 시각 */
+  start: number;
+  done: boolean;
+  failed: boolean;
+}
+
+export function emptyMeta(): MetaState {
+  return { seeds: 0, earned: 0, runs: 0, perks: {}, bestStage: 1, challenges: [], stories: [] };
 }
 
 export function emptyCosmos(): CosmosState {
@@ -305,7 +341,7 @@ export function emptyMissions(): MissionState {
 }
 
 export function defaultSettings(): Settings {
-  return { sfx: 0.6, music: 0.35, particles: 'high', floaters: true, reduceMotion: false, autosave: true };
+  return { sfx: 0.6, music: 0.35, particles: 'high', floaters: true, reduceMotion: false, autosave: true, story: true };
 }
 
 export function emptyResources(): Record<ResourceId, number> {

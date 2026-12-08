@@ -1,5 +1,5 @@
 import { EventBus, type ToastMsg } from './events';
-import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, SAVE_VERSION, type GameState, type PlanetState } from './state';
+import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, SAVE_VERSION, type GameState, type PlanetState } from './state';
 import { PlanetManager, CENTER } from './managers/planet';
 import { BuildingManager } from './managers/buildings';
 import { ResourceManager } from './managers/resources';
@@ -14,6 +14,7 @@ import { MarketManager } from './managers/market';
 import { AutomationManager } from './managers/automation';
 import { TerraManager } from './managers/terra';
 import { CosmosManager } from './managers/cosmos';
+import { PrestigeManager } from './managers/prestige';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -50,6 +51,7 @@ export class GameCore {
   readonly automation: AutomationManager;
   readonly terra: TerraManager;
   readonly cosmos: CosmosManager;
+  readonly prestige: PrestigeManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -75,6 +77,7 @@ export class GameCore {
     this.automation = new AutomationManager(this);
     this.terra = new TerraManager(this);
     this.cosmos = new CosmosManager(this);
+    this.prestige = new PrestigeManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
     this.cosmos.ensure();
     this.recomputeModifiers();
@@ -135,12 +138,19 @@ export class GameCore {
       rules: [],
       market: emptyMarket(),
       cosmos: emptyCosmos(),
+      meta: emptyMeta(),
+      challenge: null,
+      story: 's1',
     };
   }
 
   private initNewGame() {
     const home = this.planets.home();
     this.slimes.create('jelly', home, { announce: false });
+    // 환생 보너스 — 오랜 친구들
+    const extra = this.prestige.perk('slime');
+    const friends = ['mineral', 'botanical', 'energy'] as const;
+    for (let i = 0; i < extra; i++) this.slimes.create(friends[i % friends.length], home, { announce: false });
   }
 
   nextId(): number {
@@ -191,11 +201,12 @@ export class GameCore {
     this.automation.step(dt);
     this.market.step(quiet);
     this.cosmos.step(dt, quiet);
+    this.prestige.step();
     // 건설 진행
     for (const p of st.planets) {
       for (const b of p.buildings) {
         if (b.progress >= 1) continue;
-        const bt = BUILDINGS[b.type].buildTime;
+        const bt = BUILDINGS[b.type].buildTime * this.prestige.buildMult();
         b.progress = Math.min(1, b.progress + (bt > 0 ? dt / bt : 1));
         if (b.progress >= 1) {
           this.markDirty();
@@ -232,7 +243,7 @@ export class GameCore {
 
   /** 오프라인/백그라운드 진행 — 자원 변화량 반환 */
   simulate(seconds: number): { gained: ResMap; seconds: number } {
-    const secs = Math.min(OFFLINE_CAP, Math.max(0, seconds));
+    const secs = Math.min(this.prestige.offlineCap(), Math.max(0, seconds));
     const before = { ...this.state.resources };
     const chunk = 5;
     let left = secs;
@@ -331,7 +342,8 @@ export class GameCore {
     this.state.stage = next.level;
     this.state.history.push({ t: this.state.time, text: `${next.name} 단계에 도달했습니다.` });
     this.recomputeModifiers();
-    this.planets.expand(this.planets.home(), next.radius);
+    this.planets.expand(this.planets.home(), this.prestige.radiusCap(next.radius));
+    this.prestige.onStage();
     this.events.emit('stage', next.level);
     this.sfx('stage');
     return true;

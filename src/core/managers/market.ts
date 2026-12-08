@@ -35,6 +35,11 @@ export interface TradeQuote {
 export class MarketManager {
   constructor(private core: GameCore) {}
 
+  /** 수수료 — 영구 보너스 '상인의 눈'으로 줄어듦 */
+  fee(): number {
+    return this.core.prestige ? this.core.prestige.marketFee(MARKET_FEE) : MARKET_FEE;
+  }
+
   get unlocked(): boolean {
     return this.core.state.stage >= MARKET_STAGE;
   }
@@ -66,7 +71,7 @@ export class MarketManager {
   quote(sell: ResourceId, buy: ResourceId, amount: number): TradeQuote {
     const res = this.core.res;
     let amt = Math.max(0, Math.min(amount, this.core.state.resources[sell]));
-    let got = (amt * this.price(sell) * (1 - MARKET_FEE)) / this.price(buy);
+    let got = (amt * this.price(sell) * (1 - this.fee())) / this.price(buy);
     const space = Math.max(0, res.cap(buy) - this.core.state.resources[buy]);
     let capped = false;
     if (got > space) {

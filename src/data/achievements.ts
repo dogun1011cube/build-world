@@ -61,6 +61,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'defender', name: '행성 수호자', desc: '해적 습격을 3번 막아내기', cond: { type: 'stat', key: 'raidsWon', n: 3 }, reward: { alloy: 1200, circuits: 120 } },
   { id: 'bossFirst', name: '거인 사냥꾼', desc: '거대 천체 하나 쓰러뜨리기', cond: { type: 'stat', key: 'bossKills', n: 1 }, reward: { exotic: 20 }, major: true },
   { id: 'bossAll', name: '은하의 수호자', desc: '거대 천체 3개 모두 쓰러뜨리기', cond: { type: 'stat', key: 'bossKills', n: 3 }, reward: { exotic: 80 }, major: true },
+  { id: 'rebirth', name: '별의 씨앗', desc: '문명을 별빛으로 돌려보내고 새로 시작하기', cond: { type: 'stat', key: 'rebirths', n: 1 }, reward: { gel: 50, minerals: 100 }, major: true },
+  { id: 'challenger', name: '도전자', desc: '도전 모드 하나 해내기', cond: { type: 'stat', key: 'challengesDone', n: 1 }, reward: { research: 1500, gel: 300 } },
   { id: 'archaeologist', name: '고고학자', desc: '유물 5개 발견하기', cond: { type: 'artifacts', n: 5 }, reward: { exotic: 15 } },
   { id: 'metropolis', name: '대도시', desc: '모든 행성에 건물 50개 짓기', cond: { type: 'buildings', n: 50 }, reward: { alloy: 1500 } },
   { id: 'slimeNation', name: '슬라임 왕국', desc: '슬라임 30마리와 함께하기', cond: { type: 'slimes', n: 30 }, reward: { gel: 3000 } },

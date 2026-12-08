@@ -53,12 +53,14 @@ export class LifeManager {
   }
 
   isNight(t?: number): boolean {
+    if (this.core.prestige?.rule('night')) return true;
     const p = this.phase(t);
     return p >= NIGHT_START && p < NIGHT_END;
   }
 
   /** 0 = 한낮, 1 = 한밤 — 연출용으로 부드럽게 바뀌는 값 */
   darkness(t?: number): number {
+    if (this.core.prestige?.rule('night')) return 1;
     const p = this.phase(t);
     const r = 0.045;
     if (p < NIGHT_START - r) return 0;
@@ -81,6 +83,7 @@ export class LifeManager {
   }
 
   timeName(t?: number): string {
+    if (this.core.prestige?.rule('night')) return '끝나지 않는 밤';
     const p = this.phase(t);
     if (p < 0.1) return '아침';
     if (p < 0.5) return '낮';
@@ -91,6 +94,7 @@ export class LifeManager {
 
   /** 다음 낮/밤 전환까지 남은 초 */
   untilSwitch(): number {
+    if (this.core.prestige?.rule('night')) return Infinity;
     const p = this.phase();
     const target = p < NIGHT_START ? NIGHT_START : p < NIGHT_END ? NIGHT_END : 1 + NIGHT_START;
     return (target - p) * DAY_LEN;

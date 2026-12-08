@@ -148,10 +148,8 @@ async function boot() {
   window.addEventListener('beforeunload', save);
   window.addEventListener('pagehide', save);
 
-  if (isNew) {
-    core.save();
-    ui.welcomeModal();
-  }
+  if (isNew) core.save();
+  ui.startup(isNew);
   if (new URLSearchParams(location.search).has('debug')) ui.debugPanel();
   // 로그인 상태 확인과 클라우드 동기화 (Firebase 설정이 있을 때만)
   app.cloud.start();

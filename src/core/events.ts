@@ -40,7 +40,8 @@ export type GameEvent =
   | 'rules'
   | 'terrain'
   | 'cosmos'
-  | 'raid';
+  | 'raid'
+  | 'prestige';
 
 type Handler = (payload?: any) => void;
 

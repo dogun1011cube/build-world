@@ -5,7 +5,7 @@ import { drawSlimePortrait, drawSlime } from '../art/slimes';
 import { drawBuilding } from '../art/buildings';
 import { drawOrnament, drawDeco, drawTile } from '../art/terrain';
 import type { DecoKind, TerrainKind } from '../data/planets';
-import { drawSphere } from '../art/space';
+import { drawSphere, drawShip } from '../art/space';
 import type { SlimeId } from '../data/slimes';
 import type { BuildingId } from '../data/buildings';
 import type { BiomeId } from '../data/planets';
@@ -113,6 +113,10 @@ export function terraURL(kind: 'orn' | 'deco' | 'tile', id: string, scale = 2): 
     g.drawImage(art.pc.toCanvas(1), bb.x, bb.y, bb.w, bb.h, 0, 0, bb.w * scale, bb.h * scale);
     return c.toDataURL();
   });
+}
+
+export function shipURL(type: string, scale = 2): string {
+  return cached(`sh:${type}:${scale}`, () => drawShip(type as never).toDataURL(scale));
 }
 
 export function planetURL(biome: BiomeId, r: number, seed: number, scale = 2): string {

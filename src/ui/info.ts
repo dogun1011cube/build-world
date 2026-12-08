@@ -78,7 +78,7 @@ export class InfoCard {
     const head = `<div class="phead"><h2><img src="${buildingURL(b.type)}" style="width:28px;height:28px;object-fit:contain" alt="">${esc(def.name)} <span class="tag y">Lv.${b.level}</span></h2><button class="pclose" data-a="iclose">✕</button></div>`;
     let body = `<div class="ds">${esc(def.desc)}</div>`;
     if (b.progress < 1) {
-      body += `<div class="sect">건설 중</div>${bar(b.progress)}<div class="meta">남은 시간 ${fmtTime((1 - b.progress) * def.buildTime)}</div>`;
+      body += `<div class="sect">건설 중</div>${bar(b.progress)}<div class="meta">남은 시간 ${fmtTime((1 - b.progress) * def.buildTime * core.prestige.buildMult())}</div>`;
       body += `<div class="btnrow"><button class="btn small danger" data-a="demolish" data-v="${b.id}">건설 취소</button></div>`;
       return `${head}<div class="ibody">${body}</div>`;
     }

@@ -4,7 +4,7 @@ import type { FacRow } from './facilities';
 import { BUILDINGS, type BuildingId } from '../data/buildings';
 import { RESOURCES, RESOURCE_ORDER, fmt, type ResMap, type ResourceId } from '../data/resources';
 import { esc, ic, buildingURL } from './util';
-import { BASE_VALUE, MARKET_FEE, MARKET_STAGE, MARKET_TICK, resourceVisible } from '../core/managers/market';
+import { BASE_VALUE, MARKET_STAGE, MARKET_TICK, resourceVisible } from '../core/managers/market';
 import { AUTOMATION_STAGE } from '../core/managers/automation';
 
 const rate = (v: number) => (v < 0.1 ? v.toFixed(2) : fmt(v));
@@ -204,8 +204,8 @@ export function renderMarket(core: GameCore, sel: MarketSel): string {
   const chip = (a: string, r: ResourceId, on: boolean, dis = false) => `<button class="btn small ${on ? 'primary' : ''}" data-a="${a}" data-v="${r}" ${dis ? 'disabled' : ''}>${ic(r)}${RESOURCES[r].name}</button>`;
   const have = st.resources[sell];
   const q = mk.quote(sell, buy, (have * sel.pct) / 100);
-  const ratePer = (mk.price(sell) * (1 - MARKET_FEE)) / mk.price(buy);
-  return `<div class="card"><div class="tt">${ic('market')} 자원 시장</div><div class="ds">남는 자원을 모자란 자원으로 바꿔요. 수수료 ${Math.round(MARKET_FEE * 100)}%.
+  const ratePer = (mk.price(sell) * (1 - mk.fee())) / mk.price(buy);
+  return `<div class="card"><div class="tt">${ic('market')} 자원 시장</div><div class="ds">남는 자원을 모자란 자원으로 바꿔요. 수수료 ${Math.round(mk.fee() * 100)}%.
     시세는 ${MARKET_TICK}초마다 오르내리고, 한꺼번에 많이 팔면 그 자원 값이 떨어져요(많이 사면 오름). 시간이 지나면 기준가(×1.00)로 돌아가요.</div>
     ${boom ? `<div class="ds" style="color:var(--gold)">${ic(boom.res)} ${RESOURCES[boom.res].name} 수요 급증 — 값 1.6배 (${Math.ceil(boom.until - st.time)}초 남음)</div>` : ''}</div>
     <div class="sect">교환</div>

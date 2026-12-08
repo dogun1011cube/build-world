@@ -27,6 +27,7 @@ export class SlimeManager {
     for (const b of p.buildings) cap += this.core.buildings.slimeCapacityOf(b);
     if (this.core.planets.isHome(p) && this.core.galaxy.megaDone('orbitalMegacity')) cap += 20;
     cap += this.core.mods.slimeCap;
+    if (this.core.prestige?.rule('lonely')) cap = Math.max(1, Math.floor(cap / 2));
     return cap;
   }
 
@@ -495,6 +496,7 @@ export class SlimeManager {
       this.core.events.emit('wild', null);
     }
     if (st.wild) return;
+    if (this.core.prestige?.rule('lonely')) return;
     if (st.time < st.wildNext) return;
     const p = this.core.planets.active;
     const tiles = this.core.planets.tiles(p).filter((t) => t.d <= p.radius && t.d > p.radius - 1.6 && !t.water && !t.dep && !t.orn && !this.core.planets.buildingAt(p, t.x, t.y));
