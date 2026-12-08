@@ -9,10 +9,11 @@ import { RESOURCES, fmt, type ResourceId } from '../data/resources';
 import { tierOf } from '../art/buildings';
 import {
   texTile, texCliff, texDeco, texDeposit, texBuilding, texScaffold, texBlades, texRocket, texSlime,
-  texShadow, texHalo, texDot, texIcon, texShip, WATER_FRAMES, type BuildingSprite,
+  texShadow, texHalo, texDot, texIcon, texShip, texOrnament, WATER_FRAMES, type BuildingSprite,
 } from './tex';
 import { Fx } from './fx';
 import { WeatherFx } from './weather';
+import { ORNAMENTS, TOOLS, type OrnId, type TerraTool } from '../data/terra';
 import type { Fragment } from '../core/managers/life';
 
 const GROUND = -200000;
@@ -83,6 +84,10 @@ interface GroundObj {
   glow: Phaser.GameObjects.Image | null;
   t: TileInfo;
   phase: number;
+  /** 어떤 그림인지 — 바뀌면 다시 그림 */
+  key: string;
+  /** 밤에만 켜지는 불빛 */
+  light: boolean;
 }
 
 const FLOATERS = new Set(['gravity', 'cosmic', 'nebula', 'galaxy']);
@@ -92,6 +97,8 @@ export class PlanetScene extends Phaser.Scene {
   fx!: Fx;
   private ground: Phaser.GameObjects.GameObject[] = [];
   private water: { img: Phaser.GameObjects.Image; t: TileInfo }[] = [];
+  /** 타일 번호 → 바닥 그림 (꾸미기로 한 칸만 바뀔 때 사용) */
+  private groundAt = new Map<number, Phaser.GameObjects.Image>();
   private decos = new Map<number, GroundObj>();
   private views = new Map<number, BView>();
   private slimes = new Map<number, SView>();
@@ -192,6 +199,10 @@ export class PlanetScene extends Phaser.Scene {
         this.buildTerrain(new Set(p.tiles));
         this.syncBuildings();
         this.resetCamera(false);
+      }),
+      ev.on('terrain', (p: { planet: string; tiles: number[] }) => {
+        if (p.planet !== this.planet.id) return;
+        this.onTerrain(p.tiles);
       }),
       ev.on('buildingPlaced', (p: { planet: string; building: BuildingInst; moved?: boolean }) => {
         if (p.planet !== this.planet.id) return;
@@ -357,6 +368,7 @@ export class PlanetScene extends Phaser.Scene {
     for (const g of this.ground) g.destroy();
     this.ground = [];
     this.water = [];
+    this.groundAt.clear();
     for (const d of this.decos.values()) {
       d.img.destroy();
       d.glow?.destroy();
@@ -399,6 +411,7 @@ export class PlanetScene extends Phaser.Scene {
       const tex = texTile(kind, t.variant, 0);
       const img = this.add.image(wx - 16, wy, tex.key).setOrigin(0, 0).setDepth(GROUND + (t.x + t.y) * 10);
       this.ground.push(img);
+      this.groundAt.set(t.idx, img);
       if (t.water) this.water.push({ img, t });
       const objs: Phaser.GameObjects.Image[] = [img];
       if (!this.land(p, t.x, t.y + 1)) {
@@ -433,12 +446,14 @@ export class PlanetScene extends Phaser.Scene {
     const p = this.planet;
     const occ = this.core.planets.occupancy(p);
     const want = new Set<number>();
-    for (const t of this.core.planets.tiles(p)) {
+    const tiles = this.core.planets.tiles(p);
+    const keyOf = (t: TileInfo) => (t.dep ? `dep:${t.dep}` : t.orn ? `orn:${t.orn}` : `deco:${t.deco}`);
+    for (const t of tiles) {
       if (t.d > p.radius || occ.has(t.idx)) continue;
-      if (t.dep || this.core.planets.hasDeco(p, t)) want.add(t.idx);
+      if (t.dep || t.orn || this.core.planets.hasDeco(p, t)) want.add(t.idx);
     }
     for (const [idx, d] of this.decos) {
-      if (!want.has(idx)) {
+      if (!want.has(idx) || d.key !== keyOf(tiles[idx])) {
         this.fx.burst(d.img.x, d.img.y - 6, '#7a6a4a', 6, { speed: 30 });
         d.img.destroy();
         d.glow?.destroy();
@@ -447,8 +462,8 @@ export class PlanetScene extends Phaser.Scene {
     }
     for (const idx of want) {
       if (this.decos.has(idx)) continue;
-      const t = this.core.planets.tiles(p)[idx];
-      const spr = t.dep ? texDeposit(t.dep, t.variant) : texDeco(t.deco!, t.variant);
+      const t = tiles[idx];
+      const spr = t.dep ? texDeposit(t.dep, t.variant) : t.orn ? texOrnament(t.orn) : texDeco(t.deco!, t.variant);
       const [wx, wy] = W(t.x + 0.5, t.y + 0.5);
       const depth = OBJ + (t.x + t.y + 1) * 10;
       const img = this.add.image(wx, wy, spr.key).setOrigin(spr.ox, spr.oy).setDepth(depth);
@@ -457,8 +472,37 @@ export class PlanetScene extends Phaser.Scene {
         img.setScale(0);
         this.tweens.add({ targets: img, scale: 1, duration: 400, delay: 600 + Math.random() * 400, ease: 'Back.easeOut' });
       }
-      this.decos.set(idx, { img, glow, t, phase: Math.random() * 6 });
+      const light = !!t.orn && !!ORNAMENTS[t.orn].light;
+      if (light) glow?.setName('lit');
+      if (t.orn && !fresh?.has(idx) && !this.core.state.settings.reduceMotion) {
+        img.setScale(0.3);
+        this.tweens.add({ targets: img, scale: 1, duration: 320, ease: 'Back.easeOut' });
+      }
+      this.decos.set(idx, { img, glow, t, phase: Math.random() * 6, key: keyOf(t), light });
     }
+  }
+
+  /** 꾸미기로 몇 칸만 바뀌었을 때 — 바닥 그림만 바꾸고 장식을 다시 맞춤 */
+  private onTerrain(idxs: number[]) {
+    const p = this.planet;
+    const tiles = this.core.planets.tiles(p);
+    for (const idx of idxs) {
+      const t = tiles[idx];
+      const img = this.groundAt.get(idx);
+      // 섬 가장자리(절벽이 붙은 칸)는 절벽 색도 바뀌므로 통째로 다시 그림
+      if (!img || !this.land(p, t.x, t.y + 1) || !this.land(p, t.x + 1, t.y)) {
+        this.buildTerrain();
+        this.syncBuildings();
+        return;
+      }
+      const kind = t.water ? 'water' : t.terrain;
+      img.setTexture(texTile(kind, t.variant, t.water ? this.waterFrame : 0).key);
+      this.water = this.water.filter((w) => w.img !== img);
+      if (t.water) this.water.push({ img, t });
+      const [x, y] = W(t.x + 0.5, t.y + 0.5);
+      if (this.fx.enabled) this.fx.burst(x, y - 2, t.water ? '#94e0ff' : t.terrain === 'road' ? '#d8c8a4' : '#9cff8a', 6, { speed: 26, up: 20 });
+    }
+    this.refreshDecos();
   }
 
   // ───────────────────────── 건물 ─────────────────────────
@@ -1224,7 +1268,16 @@ export class PlanetScene extends Phaser.Scene {
     // 떠다니는 바위
     for (const r of this.underRocks) r.img.y = r.by + Math.sin(this.tt * 0.8 + r.ph) * 3;
     // 장식 발광 깜빡임
-    for (const d of this.decos.values()) if (d.glow) d.glow.setAlpha(0.65 + 0.35 * Math.sin(this.tt * 2 + d.phase));
+    const dark = this.weatherFx.darkness;
+    for (const d of this.decos.values()) {
+      if (!d.glow) continue;
+      if (d.light) d.glow.setAlpha(Math.min(1, 0.25 + dark * 1.1) * (0.85 + 0.15 * Math.sin(this.tt * 2 + d.phase)));
+      else d.glow.setAlpha(0.65 + 0.35 * Math.sin(this.tt * 2 + d.phase));
+      // 분수 물보라
+      if (d.t.orn === 'fountain' && this.fx.enabled && Math.random() < dt * 4) {
+        this.fx.spawn(d.img.x + (Math.random() - 0.5) * 4, d.img.y - 18, texDot(Math.random() < 0.5 ? '#c8f0ff' : '#ffffff', 1), { vx: (Math.random() - 0.5) * 16, vy: -14, ay: 40, max: 0.6, depth: d.img.depth + 2 });
+      }
+    }
     // 풍차 날개
     this.bladeT += dt;
     if (this.bladeT > 0.09) {
@@ -1489,6 +1542,11 @@ export class PlanetScene extends Phaser.Scene {
         this.dragging = true;
       }
       if (this.app.building) this.hoverAt(p.x, p.y);
+      if (this.app.terraTool && this.downs.size === 1 && !(p.rightButtonDown() || p.middleButtonDown())) {
+        this.lastPaint = -1;
+        this.strokeN = 0;
+        if (this.isPaintTool()) this.paint(false);
+      }
     });
     input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const d = this.downs.get(p.id);
@@ -1518,9 +1576,10 @@ export class PlanetScene extends Phaser.Scene {
       const moved = Math.hypot(p.x - d.sx, p.y - d.sy) > 7;
       const panButton = p.rightButtonDown() || p.middleButtonDown();
       if (this.app.building && !panButton) {
-        // 건설 모드: 끌어서 위치 지정
+        // 건설 모드: 끌어서 위치 지정 (꾸미기 도구는 끄는 대로 칠함)
         this.hoverAt(p.x, p.y);
         if (moved) this.dragging = true;
+        if (this.isPaintTool()) this.paint(false);
         return;
       }
       if (moved || this.dragging) {
@@ -1652,7 +1711,51 @@ export class PlanetScene extends Phaser.Scene {
         if (b) this.hoverTile = { x: b.x, y: b.y };
       }
     }
+    const tool = this.app.terraTool;
+    if (tool) {
+      if (tool.startsWith('o:')) {
+        const spr = texOrnament(tool.slice(2));
+        this.ghost = this.add.image(0, 0, spr.key).setOrigin(spr.ox, spr.oy).setDepth(UI + 1).setAlpha(0.8);
+      }
+      if (!this.hoverTile) this.hoverTile = this.findFreeSpot(1) ?? { x: CENTER, y: CENTER };
+    }
     this.drawOverlay();
+  }
+
+  // ── 꾸미기 모드: 누르거나 끌어서 칠함
+  private lastPaint = -1;
+  private strokeN = 0;
+
+  private terraError(): string | null {
+    const tool = this.app.terraTool;
+    const t = this.hoverTile;
+    if (!tool || !t) return '위치를 고르세요';
+    if (tool.startsWith('o:')) return this.core.terra.ornError(tool.slice(2) as OrnId, this.planet, t.x, t.y);
+    return this.core.terra.toolError(tool as TerraTool, this.planet, t.x, t.y);
+  }
+
+  /** 지금 칸에 도구 적용 — 끄는 중에는 같은 칸에 두 번 쓰지 않음 */
+  private paint(final: boolean) {
+    const tool = this.app.terraTool;
+    const t = this.hoverTile;
+    if (!tool || !t) return;
+    const idx = t.y * GRID + t.x;
+    const orn = tool.startsWith('o:');
+    if (orn && !final) return;
+    if (idx === this.lastPaint) return;
+    this.lastPaint = idx;
+    const quiet = this.strokeN > 0;
+    const ok = orn ? this.core.terra.placeOrnament(tool.slice(2) as OrnId, this.planet, t.x, t.y) : this.core.terra.apply(tool as TerraTool, this.planet, t.x, t.y, quiet);
+    this.strokeN++;
+    if (!ok && !quiet) {
+      this.app.sfx.play('error');
+    }
+    this.drawOverlay();
+  }
+
+  private isPaintTool(): boolean {
+    const tool = this.app.terraTool;
+    return !!tool && !tool.startsWith('o:');
   }
 
   private findFreeSpot(size: number): { x: number; y: number } | null {
@@ -1678,8 +1781,8 @@ export class PlanetScene extends Phaser.Scene {
       return;
     }
     const type = this.placingType();
-    if (!type) return;
-    const s = BUILDINGS[type].size;
+    if (!type && !this.app.terraTool) return;
+    const s = type ? BUILDINGS[type].size : 1;
     const [wx, wy] = this.toWorld(px, py);
     const t = this.toTile(wx, wy - (s === 2 ? 8 : 0));
     const nx = t.x - (s === 2 ? 0 : 0);
@@ -1691,6 +1794,7 @@ export class PlanetScene extends Phaser.Scene {
   }
 
   private placeError(): string | null {
+    if (this.app.terraTool) return this.terraError();
     const type = this.placingType();
     const t = this.hoverTile;
     if (!type || !t) return '위치를 고르세요';
@@ -1704,6 +1808,12 @@ export class PlanetScene extends Phaser.Scene {
   }
 
   private tryPlace() {
+    if (this.app.terraTool) {
+      this.paint(true);
+      this.lastPaint = -1;
+      this.strokeN = 0;
+      return;
+    }
     const t = this.hoverTile;
     const type = this.placingType();
     if (!t || !type) return;
@@ -1795,6 +1905,24 @@ export class PlanetScene extends Phaser.Scene {
           this.ghostLabel.setText(label).setColor(err ? '#ff9a9a' : bonus > 0 ? '#ffd56a' : '#c9d5e2').setPosition(gx, gy + spr.meta.top - 6).setScale(1 / this.zoom).setVisible(true);
         }
       }
+    }
+    const tool = this.app.terraTool;
+    if (tool && this.hoverTile) {
+      const t = this.hoverTile;
+      const err = this.terraError();
+      // 길 도구: 길에 이어진 건물 표시
+      if (tool === 'road') {
+        for (const b of p.buildings) {
+          const rb = this.core.terra.roadBonus(p, b);
+          if (rb) this.diamond(g, b.x, b.y, BUILDINGS[b.type].size, 0x7ff0ff, 0.18, 0x7ff0ff, 0.7);
+        }
+      }
+      this.diamond(g, t.x, t.y, 1, err ? 0xff5a5a : 0x5fdf7a, 0.35, err ? 0xff8a8a : 0x9cff8a, 1);
+      const [gx, gy] = W(t.x + 1, t.y + 1);
+      if (this.ghost) this.ghost.setPosition(gx, gy).setTint(err ? 0xff8080 : 0xffffff).setAlpha(err ? 0.55 : 0.85);
+      const name = tool.startsWith('o:') ? ORNAMENTS[tool.slice(2) as OrnId].name : TOOLS[tool as TerraTool].name;
+      const label = err && err !== '이미 길이에요' ? err : name;
+      this.ghostLabel.setText(label).setColor(err ? '#ff9a9a' : '#c9ffd0').setPosition(gx, gy - (tool.startsWith('o:') ? 30 : 14)).setScale(1 / this.zoom).setVisible(true);
     }
     // 선택된 건물
     if (this.app.selected !== null) {

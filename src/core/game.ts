@@ -12,6 +12,7 @@ import { LifeManager } from './managers/life';
 import { MissionManager } from './managers/missions';
 import { MarketManager } from './managers/market';
 import { AutomationManager } from './managers/automation';
+import { TerraManager } from './managers/terra';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -46,6 +47,7 @@ export class GameCore {
   readonly missions: MissionManager;
   readonly market: MarketManager;
   readonly automation: AutomationManager;
+  readonly terra: TerraManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -69,6 +71,7 @@ export class GameCore {
     this.missions = new MissionManager(this);
     this.market = new MarketManager(this);
     this.automation = new AutomationManager(this);
+    this.terra = new TerraManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
     this.recomputeModifiers();
     if (this.state.slimes.length === 0 && this.state.time === 0) this.initNewGame();
@@ -85,6 +88,7 @@ export class GameCore {
       maxRadius: STAGES[STAGES.length - 1].radius,
       buildings: [],
       cleared: [],
+      edits: {},
       spec: null,
       founded: 0,
       terraform: 0,

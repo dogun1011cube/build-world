@@ -5,6 +5,7 @@ import { BUILDINGS } from '../data/buildings';
 import { SLIMES } from '../data/slimes';
 import { BIOMES, STAGES } from '../data/planets';
 import { TECH_MAP } from '../data/research';
+import { PLANTABLE, ORNAMENTS } from '../data/terra';
 
 export const SAVE_KEY = 'buildworld.save';
 const BACKUP_KEY = 'buildworld.save.backup';
@@ -76,6 +77,14 @@ export class SaveManager {
       p.maxRadius = num(p.maxRadius, 9.2, 3, 12);
       p.radius = num(p.radius, 4.3, 2, p.maxRadius);
       p.cleared = arr<number>(p.cleared).filter((n) => typeof n === 'number');
+      const edits: Record<string, string> = {};
+      if (p.edits && typeof p.edits === 'object') {
+        for (const [k, v] of Object.entries(p.edits as Record<string, unknown>)) {
+          const i = Number(k);
+          if (Number.isInteger(i) && i >= 0 && i < 23 * 23 && typeof v === 'string' && validEdit(v)) edits[k] = v;
+        }
+      }
+      p.edits = edits;
       p.spec = typeof p.spec === 'string' ? p.spec : null;
       p.founded = num(p.founded, 0);
       p.terraform = num(p.terraform, 0, 0, 10);
@@ -204,4 +213,11 @@ export class SaveManager {
     localStorage.removeItem(SAVE_KEY);
     localStorage.removeItem(BACKUP_KEY);
   }
+}
+
+function validEdit(v: string): boolean {
+  if (v === 'w' || v === 'l' || v === 'r') return true;
+  if (v.startsWith('n:')) return (PLANTABLE as string[]).includes(v.slice(2));
+  if (v.startsWith('o:')) return v.slice(2) in ORNAMENTS;
+  return false;
 }

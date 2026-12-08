@@ -4,9 +4,9 @@ import type { BuildingCategory } from './buildings';
 import type { MegaId } from './research';
 
 export type BiomeId = 'verdant' | 'volcanic' | 'ice' | 'forest' | 'desert' | 'crystal' | 'ocean' | 'mechanical';
-export type TerrainKind = 'grass' | 'dirt' | 'rock' | 'sand' | 'snow' | 'ash' | 'lava' | 'crystalGround' | 'metal' | 'water' | 'moss';
+export type TerrainKind = 'grass' | 'dirt' | 'rock' | 'sand' | 'snow' | 'ash' | 'lava' | 'crystalGround' | 'metal' | 'water' | 'moss' | 'road';
 export type DepositKind = 'ore' | 'crystal' | 'vent';
-export type DecoKind = 'tree' | 'pine' | 'palm' | 'mushroom' | 'bush' | 'rock' | 'crystalCluster' | 'iceSpike' | 'cactus' | 'pipe' | 'coral' | 'deadTree';
+export type DecoKind = 'tree' | 'pine' | 'palm' | 'mushroom' | 'bush' | 'rock' | 'crystalCluster' | 'iceSpike' | 'cactus' | 'pipe' | 'coral' | 'deadTree' | 'flowers';
 
 export interface BiomeDef {
   id: BiomeId;

@@ -11,6 +11,8 @@ import { SaveManager } from '../core/save';
 import { accountError } from '../cloud/account';
 import { renderFacilities, type FacTab } from './facilities';
 import { renderMarket, type RuleDraft, type MarketSel } from './economy';
+import { renderDecor } from './decor';
+import { BEAUTY_TIERS } from '../data/terra';
 import type { ResourceId } from '../data/resources';
 import { esc, ic, morph, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
 import { slimeContribution, WORKING_PASSIVE } from '../core/managers/resources';
@@ -205,8 +207,9 @@ export class Panels {
     const st = core.state;
     const visible = BUILDING_LIST.filter((d) => !d.notBuildable && (d.stage <= st.stage + 1 || (d.blueprint && st.blueprints.includes(d.id))));
     const cats = CATEGORY_ORDER.filter((c) => visible.some((d) => d.category === c));
-    if (this.tab.build !== 'all' && !cats.includes(this.tab.build as BuildingCategory)) this.tab.build = 'all';
-    const tabs = this.tabBtn('build', 'all', '전체') + cats.map((c) => this.tabBtn('build', c, CATEGORY_NAMES[c])).join('');
+    if (this.tab.build !== 'all' && this.tab.build !== 'decor' && !cats.includes(this.tab.build as BuildingCategory)) this.tab.build = 'all';
+    const tabs = this.tabBtn('build', 'all', '전체') + cats.map((c) => this.tabBtn('build', c, CATEGORY_NAMES[c])).join('') + this.tabBtn('build', 'decor', '꾸미기');
+    if (this.tab.build === 'decor') return [tabs, renderDecor(core, this.ui.app)];
     const list = visible.filter((d) => this.tab.build === 'all' || d.category === this.tab.build);
     list.sort((a, b) => {
       const la = core.buildings.lockReason(a, p) ? 1 : 0;
@@ -293,7 +296,7 @@ export class Panels {
     const snackAll = core.life.snackAllCost(p).bio ?? 0;
     const avgMood = mine.length ? mine.reduce((a, s) => a + s.mood, 0) / mine.length : 100;
     let html = `<div class="card"><div class="kv"><span>${esc(p.name)}의 슬라임</span><span>${mine.length} / ${cap}</span></div>${bar(mine.length / Math.max(1, cap))}
-      <div class="ds" style="margin-top:6px">시너지 — 다양성 ${species}종 <b style="color:var(--green)">${div ? pct(div) : '없음'}</b> <span class="meta">(3·5·8종에서 +5·10·20% 행성 전체 생산)</span>${fams.length ? `<br>가족 보너스: ${fams.map((f) => SLIMES[f].name).join(', ')} 대기 생산 ×1.5` : '<br>같은 종 3마리 이상이면 가족 보너스 (대기 생산 ×1.5)'}${shrine ? `<br>슬라임 사당: 작업 보너스 ${pct(shrine)}` : ''}</div>
+      <div class="ds" style="margin-top:6px">시너지 — 다양성 ${species}종 <b style="color:var(--green)">${div ? pct(div) : '없음'}</b> <span class="meta">(3·5·8종에서 +5·10·20% 행성 전체 생산)</span>${fams.length ? `<br>가족 보너스: ${fams.map((f) => SLIMES[f].name).join(', ')} 대기 생산 ×1.5` : '<br>같은 종 3마리 이상이면 가족 보너스 (대기 생산 ×1.5)'}${shrine ? `<br>슬라임 사당: 작업 보너스 ${pct(shrine)}` : ''}<br>행성 아름다움 <b style="color:${BEAUTY_TIERS[core.terra.beauty(p).tier].color}">${core.terra.beauty(p).score} · ${BEAUTY_TIERS[core.terra.beauty(p).tier].name}</b> <span class="meta">${BEAUTY_TIERS[core.terra.beauty(p).tier].floor ? `기분 최저선 +${BEAUTY_TIERS[core.terra.beauty(p).tier].floor}` : '건설 → 꾸미기에서 꾸미면 슬라임이 행복해져요'}</span></div>
       <div class="btnrow"><button class="btn small primary" data-a="optimize" title="빈자리를 모두 채운 뒤, 성향이 맞는 건물로 다시 배치해요">${ic('star')} 최적 배치</button><button class="btn small" data-a="snackall" title="기분이 낮은 슬라임부터 바이오 간식을 줘요 (기분 +25)">${ic('heart')} 모두 간식 ${snackAll ? fmt(snackAll) : ''}</button><button class="btn small" data-a="tab" data-v="slimes:hatch">${ic('egg')} 부화하기</button></div>
       <div class="ds">평균 기분 <b style="color:${moodTier(avgMood).color}">${Math.round(avgMood)} · ${moodTier(avgMood).name}</b> <span class="meta">— 일하면 조금씩 지치고, 쉬거나 간식을 먹으면 회복해요. 80 이상이면 작업 +10%</span></div>
       <div class="ds meta">${core.mods.features.has('autoAssign') ? '자동화 연구 완료 — 쉬는 슬라임이 빈자리에 자동 배치돼요.' : '최적 배치는 먼저 빈자리를 모두 채우고, 그다음 성향·레벨·건물 생산량·부족한 자원을 따져 자리를 정해요.'}</div></div>`;
@@ -544,6 +547,7 @@ export class Panels {
           <div class="ds">${esc(b.identity)}</div>
           <div class="kv"><span>건물 / 슬라임</span><span>${p.buildings.length} / ${core.slimes.count(p)}</span></div>
           <div class="kv"><span>특화</span><span>${p.spec ? SPECIALIZATIONS[p.spec].name : '없음'}</span></div>
+          <div class="kv"><span>아름다움</span><span style="color:${BEAUTY_TIERS[core.terra.beauty(p).tier].color}">${core.terra.beauty(p).score} · ${BEAUTY_TIERS[core.terra.beauty(p).tier].name}</span></div>
           ${core.planets.isHome(p) ? '' : `<div class="kv"><span>항로 연결</span><span style="color:${conn >= 1 ? 'var(--green)' : 'var(--amber)'}">${conn >= 1 ? '연결됨 (100%)' : '미연결 (생산 50%)'}</span></div>`}
           <div class="btnrow">${p.id !== core.state.activePlanet ? `<button class="btn small" data-a="goplanet" data-v="${p.id}">이동</button>` : '<span class="meta">현재 보고 있는 행성</span>'}</div></div>`;
       })
@@ -856,6 +860,12 @@ export class Panels {
         app.setBuild(v as BuildingId);
         this.focusB = null;
         this.close();
+        sfx.play('click');
+        return;
+      }
+      case 'terra': {
+        app.setTerra(app.terraTool === v && el.closest('#panel') ? null : v);
+        if (el.closest('#panel')) this.close();
         sfx.play('click');
         return;
       }

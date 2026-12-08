@@ -17,6 +17,8 @@ export class App {
   buildType: BuildingId | null = null;
   /** 이동 모드: 옮길 건물 id */
   moveId: number | null = null;
+  /** 꾸미기 모드: 도구('road' 등) 또는 장식물('o:fountain') */
+  terraTool: string | null = null;
   selected: number | null = null;
   selectedNode: string | null = null;
   game!: Phaser.Game;
@@ -44,12 +46,22 @@ export class App {
   }
 
   get building(): boolean {
-    return this.buildType !== null || this.moveId !== null;
+    return this.buildType !== null || this.moveId !== null || this.terraTool !== null;
+  }
+
+  setTerra(tool: string | null) {
+    this.terraTool = tool;
+    this.buildType = null;
+    this.moveId = null;
+    if (tool) this.select(null);
+    if (tool && this.view !== 'planet') this.setView('planet');
+    this.emit('mode');
   }
 
   setBuild(type: BuildingId | null) {
     this.buildType = type;
     this.moveId = null;
+    this.terraTool = null;
     if (type) this.select(null);
     if (type && this.view !== 'planet') this.setView('planet');
     this.emit('mode');
@@ -58,6 +70,7 @@ export class App {
   setMove(id: number | null) {
     this.moveId = id;
     this.buildType = null;
+    this.terraTool = null;
     this.emit('mode');
   }
 
@@ -65,6 +78,7 @@ export class App {
     if (!this.building) return false;
     this.buildType = null;
     this.moveId = null;
+    this.terraTool = null;
     this.emit('mode');
     return true;
   }

@@ -37,7 +37,8 @@ export type GameEvent =
   | 'expEventDone'
   | 'missions'
   | 'market'
-  | 'rules';
+  | 'rules'
+  | 'terrain';
 
 type Handler = (payload?: any) => void;
 

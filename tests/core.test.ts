@@ -508,6 +508,83 @@ describe('core', () => {
     expect(st2.market.mult.alloy).toBeCloseTo(1.7);
   });
 
+  it('terraforming, roads and ornaments change the planet', () => {
+    const core = new GameCore(GameCore.newState(31));
+    const st = core.state;
+    const p = core.planets.active;
+    st.stage = 4;
+    for (const r of Object.keys(st.resources) as (keyof typeof st.resources)[]) st.resources[r] = 5000;
+    const pm = core.planets;
+    const free = () => pm.tiles(p).filter((t) => t.d <= p.radius && t.d > 1.5 && !t.water && !t.dep && !pm.hasDeco(p, t) && !t.orn && t.terrain !== 'road' && !pm.buildingAt(p, t.x, t.y));
+    // 나무 심기
+    const t1 = free()[0];
+    expect(core.terra.apply('tree', p, t1.x, t1.y)).toBe(true);
+    expect(pm.tile(p, t1.x, t1.y)!.deco).toBeTruthy();
+    expect(pm.isNature(p, pm.tile(p, t1.x, t1.y)!)).toBe(true);
+    expect(st.stats.planted).toBe(1);
+    expect(core.terra.apply('tree', p, t1.x, t1.y, true)).toBe(false);
+    // 연못 파기 → 건물 불가 → 메우기
+    const t2 = free()[0];
+    expect(core.terra.apply('pond', p, t2.x, t2.y)).toBe(true);
+    expect(pm.tile(p, t2.x, t2.y)!.water).toBe(true);
+    expect(pm.canPlaceAt(p, t2.x, t2.y, 1)).toBeTruthy();
+    expect(core.terra.apply('fill', p, t2.x, t2.y)).toBe(true);
+    expect(pm.tile(p, t2.x, t2.y)!.water).toBe(false);
+    expect(p.edits[t2.idx]).toBeUndefined();
+    // 길: 건물 두 채를 길로 이으면 생산 보너스
+    const a = findSpot(core, 'miningPit')!;
+    const ba = core.buildings.place('miningPit', a.x, a.y, { free: true, instant: true })!;
+    core.step(0.2);
+    const before = core.res.buildingRates(p, ba).out.minerals!;
+    let laid = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (core.terra.apply('road', p, a.x + dx, a.y + dy, true)) { laid++; break; }
+    }
+    expect(laid).toBe(1);
+    const rb = core.terra.roadBonus(p, ba)!;
+    expect(rb.bonus).toBeCloseTo(0.05);
+    const after = core.res.buildingRates(p, ba).out.minerals!;
+    expect(after).toBeGreaterThan(before);
+    // 길 위에 건물을 지으면 길이 치워짐
+    const roadIdx = Number(Object.keys(p.edits).find((k) => p.edits[k] === 'r'));
+    const rt = pm.tiles(p)[roadIdx];
+    core.buildings.place('forager', rt.x, rt.y, { free: true, instant: true });
+    expect(p.edits[roadIdx]).toBeUndefined();
+    // 장식물: 아름다움이 오르고 기분 최저선이 올라감
+    const b0 = core.terra.beauty(p).score;
+    for (let i = 0; i < 6; i++) {
+      const t = free()[0];
+      expect(core.terra.placeOrnament('statue', p, t.x, t.y)).toBe(true);
+    }
+    const info = core.terra.beauty(p);
+    expect(info.score).toBeGreaterThanOrEqual(b0 + 60);
+    expect(info.tier).toBeGreaterThanOrEqual(3);
+    // 같은 장식은 점점 비싸짐
+    expect(core.terra.ornCost('statue', p).minerals!).toBeGreaterThan(300);
+    // 치우면 절반 환불
+    const ot = pm.tiles(p).find((t) => t.orn === 'statue')!;
+    st.resources.alloy = 0;
+    expect(core.terra.apply('clear', p, ot.x, ot.y)).toBe(true);
+    expect(st.resources.alloy).toBe(15);
+    // 아름다운 행성의 일하는 슬라임은 덜 지침
+    const s = core.slimes.create('mineral', p, { level: 1 })!;
+    const fb = core.buildings.place('miningPit', ...Object.values(findSpot(core, 'miningPit')!) as [number, number], { free: true, instant: true })!;
+    core.slimes.assign(s.id, fb.id);
+    s.mood = 45;
+    for (let i = 0; i < 2000; i++) core.step(0.5, true);
+    expect(s.mood).toBeGreaterThanOrEqual(40 + core.terra.tierOf(p).floor - 0.01);
+    expect(core.terra.tierOf(p).floor).toBeGreaterThan(0);
+    // 저장 → 불러오기 후에도 유지
+    const st2 = SaveManager.parse(SaveManager.serialize(st))!;
+    expect(st2.planets[0].edits).toEqual(p.edits);
+    const c2 = new GameCore(st2);
+    expect(c2.terra.beauty(c2.planets.active).score).toBe(core.terra.beauty(p).score);
+    // 잘못된 편집 코드는 버림
+    const raw = JSON.parse(SaveManager.serialize(st));
+    raw.state.planets[0].edits = { '5': 'o:nuke', '6': 'zz', '7': 'r', '9999': 'w' };
+    expect(SaveManager.parse(JSON.stringify(raw))!.planets[0].edits).toEqual({ '7': 'r' });
+  });
+
   it('rejects corrupted saves gracefully', () => {
     expect(SaveManager.parse('{"format":"buildworld","v":1,"state":{"planets":[]}}')).toBeNull();
     const st = SaveManager.validate({ planets: [{ id: 'home', biome: 'verdant', buildings: [{ id: 1, type: 'nope' }] }], resources: { minerals: 'x', bio: -5 } })!;

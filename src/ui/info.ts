@@ -102,6 +102,9 @@ export class InfoCard {
       body += `<div class="kv"><span>인접 보너스</span><span style="color:var(--gold)">${pct(pr.adj)}</span></div>`;
       for (const part of adj.parts) body += `<div class="kv" style="padding-left:10px"><span>· ${esc(part.label)} ×${part.count}</span><span>${pct(part.bonus)}</span></div>`;
       if (pr.aura) body += `<div class="kv"><span>물류 허브</span><span>${pct(pr.aura)}</span></div>`;
+      const rb = core.terra.roadBonus(p, b);
+      if (rb) body += `<div class="kv"><span>길 연결 <span class="meta">(건물 ${rb.n}채)</span></span><span style="color:var(--cyan)">${pct(rb.bonus)}</span></div>`;
+      else if (def.produces && core.state.stage >= 2) body += `<div class="kv"><span>길 연결</span><span class="meta">없음 — 꾸미기에서 길을 이어 보세요</span></div>`;
       body += `<div class="kv"><span>슬라임 작업</span><span style="color:var(--cyan)">${pct(pr.slime)}</span></div>`;
       if (pr.planet) body += `<div class="kv"><span>행성 보너스</span><span>${pct(pr.planet)}</span></div>`;
     }

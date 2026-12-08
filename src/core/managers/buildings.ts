@@ -95,7 +95,8 @@ export class BuildingManager {
         return null;
       }
     }
-    // 장식물 정리 (나무를 베면 바이오 약간)
+    // 꾸미기(길·심은 것·장식) 정리, 장식물 정리 (나무를 베면 바이오 약간)
+    this.core.terra.clearFootprint(p, x, y, def.size);
     let cleared = 0;
     for (let dy = 0; dy < def.size; dy++) {
       for (let dx = 0; dx < def.size; dx++) {
@@ -171,6 +172,7 @@ export class BuildingManager {
       this.core.toast({ text: err, kind: 'warn' });
       return false;
     }
+    this.core.terra.clearFootprint(f.planet, x, y, def.size);
     for (let dy = 0; dy < def.size; dy++) {
       for (let dx = 0; dx < def.size; dx++) {
         const t = this.core.planets.tile(f.planet, x + dx, y + dy);

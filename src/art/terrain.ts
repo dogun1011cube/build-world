@@ -1,5 +1,6 @@
 import { PixelCanvas, col, shade, mix, artRng, dither } from './pixel';
 import { Iso } from './iso';
+import { mat } from './palette';
 import { BIOMES, type BiomeId, type DecoKind, type TerrainKind } from '../data/planets';
 
 export const TW = 32;
@@ -19,6 +20,7 @@ export const TERRAIN: Record<TerrainKind, [string, string, string, string]> = {
   crystalGround: ['#8e7ed4', '#6e5eb4', '#4e3e8c', '#b4a4f4'],
   metal: ['#7e8c9c', '#626e7e', '#465060', '#9eacbc'],
   water: ['#3fa0d4', '#2c7cb4', '#1e5a8c', '#94e0ff'],
+  road: ['#d8c8a4', '#bba886', '#7e6e58', '#f0e4c6'],
 };
 
 export function terrainColors(k: TerrainKind) {
@@ -69,6 +71,32 @@ export function drawTile(kind: TerrainKind, variant: number, frame = 0): { pc: P
     return [16, 8];
   };
   switch (kind) {
+    case 'road': {
+      // 아이소 방향으로 엇갈려 깐 돌길
+      for (let y = 0; y < TH; y++) {
+        for (let x = 0; x < TW; x++) {
+          if (!inDiamond(x, y)) continue;
+          const S = 5.4;
+          const u = (x + 2 * y) / 2 + 0.3;
+          const v = (x - 2 * y + 32) / 2;
+          const cu = Math.floor(u / S);
+          const vv = v / S + (cu % 2) * 0.5;
+          const cv = Math.floor(vv);
+          const fu = (u / S) % 1;
+          const fv = vv % 1;
+          if (fu < 0.12 || fv < 0.1) {
+            pc.set(x, y, col(shade(d, -0.08)));
+            continue;
+          }
+          const r = hash(cu, cv, variant + 5);
+          const c0 = shade(b, (r - 0.5) * 0.12);
+          // 돌 위쪽 모서리는 밝게, 아래쪽은 어둡게
+          const c1 = fu < 0.26 || fv < 0.22 ? shade(c0, 0.1) : fu > 0.88 || fv > 0.9 ? shade(c0, -0.1) : c0;
+          pc.set(x, y, col(hash(x, y, variant) > 0.93 ? l : c1));
+        }
+      }
+      break;
+    }
     case 'grass':
     case 'moss': {
       for (let i = 0; i < 5; i++) {
@@ -395,6 +423,24 @@ export function drawDeco(kind: DecoKind, variant: number): { pc: PixelCanvas; gl
       pc.set(ax, ay - 11, col('#ff5a5a'));
       break;
     }
+    case 'flowers': {
+      const cs = ['#ff7aa8', '#ffd56a', '#ffffff', '#b896ff', '#ff9a5a', '#7ff0ff'];
+      const spots = [[-5, -1], [-2, -3], [1, -1], [4, -2], [-3, 1], [2, 2], [5, 1], [-1, 0]];
+      for (let i = 0; i < spots.length; i++) {
+        const [ox, oy] = spots[i];
+        const x = ax + ox;
+        const y = ay + oy - 2;
+        pc.set(x, y + 1, col('#3f8a40'));
+        pc.set(x, y + 2, col('#2f7040'));
+        const c = cs[(i + variant) % cs.length];
+        pc.set(x, y, col(c));
+        pc.set(x - 1, y, col(shade(c, -0.2)));
+        pc.set(x + 1, y, col(shade(c, -0.2)));
+        pc.set(x, y - 1, col(shade(c, 0.15)));
+      }
+      pc.outline(col('#1a1630', 120), false, false);
+      return { pc, glow };
+    }
     case 'coral': {
       shadow(4);
       const c = variant % 2 ? '#ff8aa8' : '#ffb070';
@@ -456,4 +502,185 @@ export function drawDeposit(kind: 'ore' | 'crystal' | 'vent', variant: number): 
 
 export function waterEdge(): string {
   return mix('#2c7cb4', '#ffffff', 0.3);
+}
+
+/** 꾸미기 장식물 (24×32, 바닥 기준점은 장식물과 같음) */
+export function drawOrnament(id: string): { pc: PixelCanvas; glow: PixelCanvas | null } {
+  const pc = new PixelCanvas(DECO_W, DECO_H);
+  let glow: PixelCanvas | null = null;
+  const ax = DECO_AX;
+  const ay = DECO_AY;
+  const shadow = (rx: number) => pc.ellipse(ax, ay, rx, rx / 2, col('#000000', 60));
+  const G = () => (glow ??= new PixelCanvas(DECO_W, DECO_H));
+  const flowersAt = (cx: number, cy: number, n: number, rx: number, ry: number, seed: number) => {
+    const rnd = artRng(seed);
+    const cs = ['#ff7aa8', '#ffd56a', '#ffffff', '#b896ff', '#ff9a5a'];
+    for (let i = 0; i < n; i++) {
+      const x = Math.round(cx + (rnd() * 2 - 1) * rx);
+      const y = Math.round(cy + (rnd() * 2 - 1) * ry);
+      pc.set(x, y, col(cs[i % cs.length]));
+    }
+  };
+  switch (id) {
+    case 'flowerbed': {
+      shadow(8);
+      const iso = new Iso(pc, ax, ay - 1);
+      iso.box(-5, -5, 0, 10, 10, 3, mat('#9a7a5a'));
+      pc.ellipse(ax, ay - 4, 8, 3.6, (x, y) => col(dither(x, y, 0.5) ? '#5a3c2a' : '#6a4630'));
+      pc.ellipse(ax, ay - 5, 7, 3, (x, y, _nx, ny) => (ny < 0.1 ? col(dither(x, y, 0.4) ? '#78c050' : '#5cb04c') : null));
+      flowersAt(ax, ay - 6, 12, 6, 2.4, 11);
+      break;
+    }
+    case 'bench': {
+      shadow(7);
+      const wood = '#b07a4a';
+      const dark = '#7a4e30';
+      // 다리
+      pc.rect(ax - 6, ay - 5, 1, 4, col(dark));
+      pc.rect(ax + 5, ay - 3, 1, 4, col(dark));
+      pc.rect(ax - 3, ay - 3, 1, 3, col(dark));
+      pc.rect(ax + 2, ay - 1, 1, 2, col(dark));
+      // 앉는 판 (아이소 기울기)
+      for (let i = 0; i < 13; i++) {
+        const x = ax - 6 + i;
+        const y = ay - 6 + Math.floor(i / 2);
+        pc.set(x, y, col(shade(wood, 0.15)));
+        pc.set(x, y + 1, col(wood));
+        pc.set(x, y + 2, col(dark));
+      }
+      // 등받이
+      for (let i = 0; i < 13; i++) {
+        const x = ax - 6 + i;
+        const y = ay - 11 + Math.floor(i / 2);
+        pc.set(x, y, col(shade(wood, 0.1)));
+        pc.set(x, y + 2, col(wood));
+      }
+      pc.rect(ax - 6, ay - 11, 1, 6, col(dark));
+      pc.rect(ax + 6, ay - 6, 1, 3, col(dark));
+      break;
+    }
+    case 'lamp': {
+      shadow(4);
+      pc.rect(ax - 2, ay - 2, 4, 2, col('#3a3a4a'));
+      pc.rect(ax - 1, ay - 19, 2, 17, col('#4a4a5e'));
+      pc.rect(ax - 1, ay - 19, 1, 17, col('#6a6a80'));
+      pc.rect(ax - 3, ay - 23, 6, 4, col('#ffe9a0'));
+      pc.rect(ax - 2, ay - 22, 4, 2, col('#fff8d8'));
+      pc.rect(ax - 4, ay - 24, 8, 1, col('#3a3a4a'));
+      pc.rect(ax - 3, ay - 19, 6, 1, col('#3a3a4a'));
+      const g = G();
+      g.ellipse(ax, ay - 21, 6, 5, col('#ffd56a', 120));
+      g.rect(ax - 2, ay - 22, 4, 2, col('#ffffff', 220));
+      break;
+    }
+    case 'hedge': {
+      shadow(8);
+      const g3: [string, string, string] = ['#8ad070', '#4f9a44', '#2a6a38'];
+      pc.ellipse(ax, ay - 5, 8, 5, (x, y, nx, ny) => {
+        const lum = -nx * 0.6 - ny * 0.8;
+        return col(lum > 0.3 ? g3[0] : lum > -0.3 ? (dither(x, y, 0.5) ? g3[0] : g3[1]) : g3[2]);
+      });
+      pc.ellipse(ax, ay - 9, 6, 4, (x, y, nx, ny) => {
+        const lum = -nx * 0.6 - ny * 0.8;
+        return col(lum > 0.3 ? g3[0] : lum > -0.3 ? (dither(x, y, 0.5) ? g3[0] : g3[1]) : g3[2]);
+      });
+      pc.set(ax - 3, ay - 11, col('#ffffff'));
+      pc.set(ax + 2, ay - 7, col('#ff9ad8'));
+      break;
+    }
+    case 'arch': {
+      shadow(8);
+      const post = '#8a6a54';
+      pc.rect(ax - 8, ay - 14, 2, 14, col(post));
+      pc.rect(ax + 6, ay - 14, 2, 14, col(post));
+      for (let a = 0; a <= 20; a++) {
+        const t = Math.PI * (a / 20);
+        const x = Math.round(ax - Math.cos(t) * 7);
+        const y = Math.round(ay - 14 - Math.sin(t) * 7);
+        pc.set(x, y, col('#4f9a44'));
+        pc.set(x, y + 1, col('#2f7040'));
+        if (a % 3 === 0) pc.set(x, y - 1, col(a % 2 ? '#ff7aa8' : '#ffd56a'));
+      }
+      for (let y = 0; y < 14; y += 3) {
+        pc.set(ax - 9 + (y % 2), ay - 2 - y, col('#4f9a44'));
+        pc.set(ax + 8 - (y % 2), ay - 3 - y, col('#4f9a44'));
+        pc.set(ax - 8, ay - 4 - y, col('#ff7aa8'));
+        pc.set(ax + 7, ay - 5 - y, col('#ffffff'));
+      }
+      break;
+    }
+    case 'fountain': {
+      shadow(10);
+      pc.ellipse(ax, ay - 3, 10, 5, col('#8a8696'));
+      pc.ellipse(ax, ay - 4, 10, 5, col('#b4b0bc'));
+      pc.ellipse(ax, ay - 4, 8, 3.6, (x, y) => col(dither(x, y, 0.5) ? '#3fa0d4' : '#2c7cb4'));
+      pc.rect(ax - 1, ay - 12, 3, 8, col('#a8a4b0'));
+      pc.rect(ax - 1, ay - 12, 1, 8, col('#ccc8d4'));
+      pc.ellipse(ax, ay - 12, 4, 2, col('#b4b0bc'));
+      pc.ellipse(ax, ay - 12, 3, 1.4, col('#3fa0d4'));
+      for (let i = 0; i < 6; i++) pc.set(ax, ay - 14 - i, col(i % 2 ? '#94e0ff' : '#ffffff'));
+      for (const dx of [-3, -2, 2, 3]) pc.set(ax + dx, ay - 15 + Math.abs(dx), col('#c8f0ff'));
+      const g = G();
+      g.ellipse(ax, ay - 4, 7, 3, col('#7ff0ff', 50));
+      for (let i = 0; i < 6; i++) g.set(ax, ay - 14 - i, col('#ffffff', 140));
+      break;
+    }
+    case 'statue': {
+      shadow(8);
+      const iso = new Iso(pc, ax, ay - 1);
+      iso.box(-5, -5, 0, 10, 10, 6, mat('#9a96a6'));
+      // 황금 슬라임
+      pc.ellipse(ax, ay - 14, 6, 6, (_x, _y, nx, ny) => {
+        if (ny > 0.7) return null;
+        const lum = -nx * 0.6 - ny * 0.8;
+        return col(lum > 0.4 ? '#fff0a0' : lum > -0.2 ? '#ffd56a' : '#c8902a');
+      });
+      pc.set(ax, ay - 21, col('#ffd56a'));
+      pc.set(ax, ay - 22, col('#fff0a0'));
+      pc.rect(ax - 3, ay - 15, 1, 2, col('#5a3a10'));
+      pc.rect(ax + 2, ay - 15, 1, 2, col('#5a3a10'));
+      pc.set(ax - 4, ay - 17, col('#ffffff'));
+      const g = G();
+      g.ellipse(ax, ay - 15, 7, 7, col('#ffd56a', 50));
+      break;
+    }
+    case 'crystalTree': {
+      shadow(7);
+      pc.rect(ax - 1, ay - 10, 2, 10, col('#6a4ac0'));
+      pc.rect(ax - 1, ay - 10, 1, 10, col('#a88af0'));
+      const g = G();
+      const shards: [number, number, number][] = [[-5, -12, 6], [0, -16, 8], [5, -12, 6], [-3, -18, 5], [3, -19, 5]];
+      for (const [ox, oy, h] of shards) {
+        for (let y = 0; y < h; y++) {
+          const hw = Math.max(0, Math.round(1.8 * (1 - y / h) + 0.3));
+          for (let x = -hw; x <= hw; x++) pc.set(ax + ox + x, ay + oy - y + 3, col(x < 0 ? '#e0d0ff' : x === 0 ? '#a88af0' : '#7ff0ff'));
+        }
+        g.set(ax + ox, ay + oy - h + 3, col('#ffffff', 220));
+        g.set(ax + ox, ay + oy - h + 4, col('#b896ff', 160));
+      }
+      g.ellipse(ax, ay - 14, 8, 7, col('#b896ff', 40));
+      break;
+    }
+    case 'holoTree': {
+      shadow(8);
+      pc.ellipse(ax, ay - 2, 8, 4, col('#465060'));
+      pc.ellipse(ax, ay - 3, 7, 3, col('#7e8c9c'));
+      pc.ellipse(ax, ay - 3, 5, 2, col('#7ff0ff'));
+      const g = G();
+      // 빛으로 그린 꽃 — 반투명
+      for (let y = 0; y < 16; y++) {
+        const w = Math.round(Math.sin((y / 16) * Math.PI) * 7);
+        for (let x = -w; x <= w; x++) {
+          if ((x + y) % 3 === 0) {
+            pc.set(ax + x, ay - 5 - y, col(y > 9 ? '#ff9ad8' : '#7ff0ff', 150));
+            g.set(ax + x, ay - 5 - y, col(y > 9 ? '#ff9ad8' : '#7ff0ff', 120));
+          }
+        }
+      }
+      for (let y = 0; y < 16; y++) pc.set(ax, ay - 4 - y, col('#c8f8ff', 200));
+      break;
+    }
+  }
+  pc.outline(col('#1a1630', 200), false, false);
+  return { pc, glow };
 }

@@ -525,3 +525,14 @@ textarea { width: 100%; height: 90px; background: #0a1020; color: var(--ink); bo
 .mkquote { margin: 10px 0 4px; padding: 8px; text-align: center; font-size: 14px; background: rgba(0, 0, 0, 0.25); box-shadow: inset 0 0 0 1px var(--line2); }
 .mkquote img { width: 16px; height: 16px; vertical-align: -3px; }
 .mkquote .prod { font-size: 14px; font-family: var(--font); }
+
+/* ── 꾸미기 ── */
+.card.dcard { display: flex; align-items: center; gap: 8px; }
+.dthumb { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; flex: none; background: rgba(0, 0, 0, 0.2); box-shadow: inset 0 0 0 1px var(--line2); }
+.dbody { flex: 1; min-width: 0; }
+.dcard > .btn { flex: none; align-self: center; }
+.card.beauty .bscore { font-size: 13px; font-family: var(--font); }
+.card.beauty .pbar { margin: 6px 0 4px; }
+#buildbar .tbar { margin-top: 5px; gap: 4px; }
+#buildbar .tbar .btn { padding: 3px 4px 4px; }
+.tchip { width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; display: block; }

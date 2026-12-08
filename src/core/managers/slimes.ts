@@ -217,7 +217,7 @@ export class SlimeManager {
       if (slots <= 0) continue;
       const def = this.core.buildings.def(b);
       const { out, parts } = res.buildingRates(p, b);
-      const local = 1 + parts.adj + parts.slime + parts.aura;
+      const local = 1 + parts.adj + parts.slime + parts.aura + parts.road;
       const eff = plan.find((e) => e.kind === 'building' && e.id === b.id)?.eff ?? 1;
       // 생산이 없는 건물(우주항·천문대 등)도 자리를 채우되, 성향이 맞는 슬라임이 가도록 작은 기본 가치를 줌
       const unit = Math.max(0.05, (worth(out) / Math.max(0.01, local)) * slimeMult * Math.max(0.25, eff));
@@ -497,7 +497,7 @@ export class SlimeManager {
     if (st.wild) return;
     if (st.time < st.wildNext) return;
     const p = this.core.planets.active;
-    const tiles = this.core.planets.tiles(p).filter((t) => t.d <= p.radius && t.d > p.radius - 1.6 && !t.water && !t.dep && !this.core.planets.buildingAt(p, t.x, t.y));
+    const tiles = this.core.planets.tiles(p).filter((t) => t.d <= p.radius && t.d > p.radius - 1.6 && !t.water && !t.dep && !t.orn && !this.core.planets.buildingAt(p, t.x, t.y));
     if (!tiles.length) {
       st.wildNext = st.time + 20;
       return;
@@ -505,7 +505,7 @@ export class SlimeManager {
     const t = tiles[Math.floor(Math.random() * tiles.length)];
     const species = pickWeighted(BIOMES[p.biome].natives, Math.random()).id;
     st.wild = { species, x: t.x, y: t.y, expires: st.time + 45, planet: p.id };
-    const base = (st.stage <= 2 ? 50 : 110) * (this.core.life.weather(p).id === 'slimeRain' ? 0.25 : 1);
+    const base = (st.stage <= 2 ? 50 : 110) * (this.core.life.weather(p).id === 'slimeRain' ? 0.25 : 1) * this.core.terra.tierOf(p).wild;
     st.wildNext = st.time + base + Math.random() * base;
     this.core.events.emit('wild', st.wild);
     void dt;

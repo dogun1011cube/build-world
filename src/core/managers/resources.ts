@@ -141,7 +141,7 @@ export class ResourceManager {
   }
 
   /** 건물 하나의 초당 생산/소비(효율 제외) */
-  buildingRates(p: PlanetState, b: BuildingInst): { out: ResMap; inp: ResMap; parts: { adj: number; slime: number; aura: number; planet: number } } {
+  buildingRates(p: PlanetState, b: BuildingInst): { out: ResMap; inp: ResMap; parts: { adj: number; slime: number; aura: number; planet: number; road: number } } {
     const def = this.core.buildings.def(b);
     const out: ResMap = {};
     const inp: ResMap = {};
@@ -150,8 +150,9 @@ export class ResourceManager {
     const slime = this.slimeWorkBonus(p, b);
     const aura = this.core.buildings.aura(p, b, def.size, b);
     const planet = this.planetBonus(p);
+    const road = def.produces ? this.core.terra.roadBonus(p, b)?.bonus ?? 0 : 0;
     if (b.progress >= 1) {
-      const local = 1 + adj + slime + aura;
+      const local = 1 + adj + slime + aura + road;
       const cat = this.core.mods.cat[def.category] ?? 0;
       for (const [k, v] of Object.entries(def.produces ?? {})) {
         const r = k as ResourceId;
@@ -159,7 +160,7 @@ export class ResourceManager {
       }
       for (const [k, v] of Object.entries(def.consumes ?? {})) inp[k as ResourceId] = (v as number) * lm;
     }
-    return { out, inp, parts: { adj, slime, aura, planet } };
+    return { out, inp, parts: { adj, slime, aura, planet, road } };
   }
 
   slimeRates(p: PlanetState, s: SlimeInst): ResMap {

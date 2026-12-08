@@ -6,7 +6,7 @@ import type { MegaId } from '../data/research';
 import type { Affinity } from '../data/slimes';
 import type { TraitId, WeatherId } from '../data/life';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface BuildingInst {
   id: number;
@@ -62,6 +62,11 @@ export interface PlanetState {
   founded: number;
   /** 테라포밍 횟수 (식민지) */
   terraform: number;
+  /**
+   * 꾸미기로 바꾼 타일 — 타일 번호 → 코드
+   * 'w' 판 연못, 'l' 메운 땅, 'r' 길, 'n:<장식물>' 심은 나무·꽃, 'o:<장식>' 장식물
+   */
+  edits: Record<string, string>;
 }
 
 export interface SlimeInst {

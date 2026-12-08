@@ -310,10 +310,15 @@ export class LifeManager {
         }
         const p = this.core.planets.get(s.planet);
         const harsh = p ? this.weather(p).harsh && s.trait !== 'brave' : false;
-        const floor = harsh ? 28 : 40;
-        if (s.mood > floor) s.mood = Math.max(floor, s.mood - (harsh ? 0.022 : 0.01) * dt);
+        // 아름다운 행성일수록 덜 지치고 최저선이 높음
+        const bt = p ? this.core.terra.tierOf(p) : null;
+        const floor = (harsh ? 28 : 40) + (bt?.floor ?? 0);
+        if (s.mood > floor) s.mood = Math.max(floor, s.mood - (harsh ? 0.022 : 0.01) * (bt?.decay ?? 1) * dt);
+        else if (s.mood < floor) s.mood = Math.min(floor, s.mood + 0.02 * dt);
       } else if (s.mood < 100) {
-        s.mood = Math.min(100, s.mood + (night ? 0.08 : 0.04) * dt);
+        const p = this.core.planets.get(s.planet);
+        const rec = p ? this.core.terra.tierOf(p).recover : 1;
+        s.mood = Math.min(100, s.mood + (night ? 0.08 : 0.04) * rec * dt);
       }
     }
   }

@@ -3,6 +3,7 @@ import type { PlanetState, BuildingInst } from '../state';
 import { BIOMES, type BiomeId, type DecoKind, type DepositKind, type TerrainKind } from '../../data/planets';
 import { BUILDINGS } from '../../data/buildings';
 import { hash2, mulberry32, pickWeighted, valueNoise } from '../rng';
+import { NATURE_DECOS, ORNAMENTS, PLANTABLE, type OrnId } from '../../data/terra';
 
 export const GRID = 23;
 export const CENTER = 11;
@@ -18,12 +19,17 @@ export interface TileInfo {
   dep: DepositKind | null;
   deco: DecoKind | null;
   variant: number;
+  /** 꾸미기 장식물 */
+  orn: OrnId | null;
+  /** 꾸미기로 바뀐 타일의 코드 (없으면 null) */
+  edit: string | null;
 }
-
-const NATURE_DECOS: DecoKind[] = ['tree', 'pine', 'palm', 'mushroom', 'bush', 'coral', 'cactus'];
 
 export class PlanetManager {
   private tileCache = new Map<string, TileInfo[]>();
+  /** 꾸미기가 반영된 타일 — 행성별 */
+  private editCache = new Map<string, { src: Record<string, string>; ver: number; key: string; tiles: TileInfo[] }>();
+  private editVer = new Map<string, number>();
   private occCache = new Map<string, Map<number, BuildingInst>>();
 
   constructor(private core: GameCore) {}
@@ -50,8 +56,8 @@ export class PlanetManager {
     else this.occCache.clear();
   }
 
-  /** 행성의 전체 타일(최대 반경 기준)을 결정론적으로 생성 */
-  tiles(p: PlanetState): TileInfo[] {
+  /** 행성의 원래 타일(최대 반경 기준) — 결정론적으로 생성 */
+  baseTiles(p: PlanetState): TileInfo[] {
     const key = `${p.id}:${p.seed}:${p.biome}`;
     let t = this.tileCache.get(key);
     if (!t) {
@@ -59,6 +65,39 @@ export class PlanetManager {
       this.tileCache.set(key, t);
     }
     return t;
+  }
+
+  /** 꾸미기가 반영된 타일 */
+  tiles(p: PlanetState): TileInfo[] {
+    const base = this.baseTiles(p);
+    const edits = p.edits;
+    if (!edits) return base;
+    const ver = this.editVer.get(p.id) ?? 0;
+    const key = `${p.seed}:${p.biome}`;
+    const c = this.editCache.get(p.id);
+    if (c && c.src === edits && c.ver === ver && c.key === key) return c.tiles;
+    const land = BIOMES[p.biome].terrain.find((t) => t.kind !== 'water')?.kind ?? 'grass';
+    const out = base.slice();
+    for (const [k, code] of Object.entries(edits)) {
+      const t = base[Number(k)];
+      if (!t || t.dep) continue;
+      const n: TileInfo = { ...t, edit: code };
+      if (code === 'w') Object.assign(n, { water: true, terrain: 'water', deco: null });
+      else if (code === 'l') Object.assign(n, { water: false, terrain: t.water ? land : t.terrain, deco: null });
+      else if (code === 'r') Object.assign(n, { water: false, terrain: 'road', deco: null });
+      else if (code.startsWith('n:') && (PLANTABLE as string[]).includes(code.slice(2))) Object.assign(n, { water: false, terrain: t.water ? land : t.terrain, deco: code.slice(2) as DecoKind });
+      else if (code.startsWith('o:') && code.slice(2) in ORNAMENTS) Object.assign(n, { water: false, terrain: t.water ? land : t.terrain, deco: null, orn: code.slice(2) as OrnId });
+      else continue;
+      out[t.idx] = n;
+    }
+    this.editCache.set(p.id, { src: edits, ver, key, tiles: out });
+    return out;
+  }
+
+  /** 꾸미기로 타일이 바뀌었을 때 호출 */
+  editsChanged(p: PlanetState) {
+    this.editVer.set(p.id, (this.editVer.get(p.id) ?? 0) + 1);
+    this.invalidate(p.id);
   }
 
   tile(p: PlanetState, x: number, y: number): TileInfo | null {
@@ -71,7 +110,8 @@ export class PlanetManager {
   }
 
   hasDeco(p: PlanetState, t: TileInfo): boolean {
-    return !!t.deco && !p.cleared.includes(t.idx);
+    // 심은 것은 'cleared'와 상관없이 있음
+    return !!t.deco && (t.edit !== null || !p.cleared.includes(t.idx));
   }
 
   occupancy(p: PlanetState): Map<number, BuildingInst> {
@@ -121,7 +161,7 @@ export class PlanetManager {
   }
 
   isNature(p: PlanetState, t: TileInfo): boolean {
-    return t.water || (!!t.deco && NATURE_DECOS.includes(t.deco) && !p.cleared.includes(t.idx));
+    return t.water || (!!t.deco && NATURE_DECOS.includes(t.deco) && this.hasDeco(p, t));
   }
 
   landCount(p: PlanetState): number {
@@ -169,7 +209,7 @@ function generateTiles(seed: number, biomeId: BiomeId, maxR: number, isHome: boo
           break;
         }
       }
-      tiles.push({ idx: y * GRID + x, x, y, d, terrain, water: false, dep: null, deco: null, variant: Math.floor(hash2(x, y, seed + 99) * 4) });
+      tiles.push({ idx: y * GRID + x, x, y, d, terrain, water: false, dep: null, deco: null, variant: Math.floor(hash2(x, y, seed + 99) * 4), orn: null, edit: null });
     }
   }
   const inner = (t: TileInfo, min: number, max: number) => t.d >= min && t.d <= max;

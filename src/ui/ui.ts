@@ -17,6 +17,7 @@ import type { AchievementDef } from '../data/achievements';
 import { TECHS, type MegaId } from '../data/research';
 import { EXP_EVENTS, DAY_EFFECT, NIGHT_EFFECT } from '../data/life';
 import type { EventResult } from '../core/managers/life';
+import { terraBar } from './decor';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
@@ -123,6 +124,7 @@ export class UI {
     ev.on('settings', () => this.applySettings());
     this.app.on('view', () => this.refresh());
     this.app.on('mode', () => this.renderBuildbar());
+    this.core.events.on('terrain', () => this.renderBuildbar());
     this.app.on('select', () => this.info.render());
     this.app.on('selectNode', () => this.info.render());
     this.applySettings();
@@ -347,6 +349,8 @@ export class UI {
     if (a.moveId !== null) {
       const b = p.buildings.find((o) => o.id === a.moveId);
       bb.innerHTML = `<div><div class="tt">${ic('build')} ${esc(b ? BUILDINGS[b.type].name : '')} 이동</div><div class="hint">옮길 위치를 누르세요. 우클릭·ESC로 취소</div></div><button class="btn small" data-a="cancelmode">취소</button>`;
+    } else if (a.terraTool) {
+      bb.innerHTML = terraBar(this.core, a);
     } else if (a.buildType) {
       const def = BUILDINGS[a.buildType];
       const cost = this.core.buildings.cost(def, p);

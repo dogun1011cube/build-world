@@ -316,6 +316,7 @@ export class GalaxyManager {
       maxRadius,
       buildings: [],
       cleared: [],
+      edits: {},
       spec: null,
       founded: this.core.state.time,
       terraform: 0,

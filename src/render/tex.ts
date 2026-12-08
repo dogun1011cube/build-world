@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { PixelCanvas } from '../art/pixel';
-import { drawTile, drawCliff, drawDeco, drawDeposit, DECO_AX, DECO_AY, DECO_W, DECO_H } from '../art/terrain';
+import { drawTile, drawCliff, drawDeco, drawDeposit, drawOrnament, DECO_AX, DECO_AY, DECO_W, DECO_H } from '../art/terrain';
 import { drawBuilding, drawScaffold, drawBlades, drawRocket, type BuildingMeta } from '../art/buildings';
 import { drawSlime, SLIME_AX, SLIME_AY, SLIME_W, SLIME_H } from '../art/slimes';
 import { drawSphere, drawHalo, drawShip, drawStation, drawMega, drawDot, drawShadow, drawTwinkle, drawAsteroids, drawNebula, drawAnomaly, drawDerelict, drawUnknown, drawStar } from '../art/space';
@@ -61,6 +61,16 @@ export function texDeco(kind: DecoKind, variant: number): Sprite {
   const k = `deco:${kind}:${variant}`;
   if (!mgr.exists(k)) {
     const r = drawDeco(kind, variant);
+    mgr.addCanvas(k, r.pc.toCanvas(1));
+    if (r.glow) mgr.addCanvas(k + ':g', r.glow.toCanvas(1));
+  }
+  return { key: k, glow: mgr.exists(k + ':g') ? k + ':g' : null, ox: DECO_AX / DECO_W, oy: DECO_AY / DECO_H };
+}
+
+export function texOrnament(id: string): Sprite {
+  const k = `orn:${id}`;
+  if (!mgr.exists(k)) {
+    const r = drawOrnament(id);
     mgr.addCanvas(k, r.pc.toCanvas(1));
     if (r.glow) mgr.addCanvas(k + ':g', r.glow.toCanvas(1));
   }
