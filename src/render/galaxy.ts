@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { App } from '../app';
 import type { GalaxyNode } from '../core/state';
 import { BIOMES } from '../data/planets';
-import { texSphere, texHalo, texAsteroids, texNebula, texAnomaly, texDerelict, texUnknown, texStation, texShip, texDot, texMega, texStar } from './tex';
+import { texSphere, texHalo, texAsteroids, texNebula, texAnomaly, texDerelict, texUnknown, texStation, texShip, texDot, texMega, texStar, texIcon } from './tex';
 import { FONT, Fx } from './fx';
 
 interface NView {
@@ -25,7 +25,7 @@ export class GalaxyScene extends Phaser.Scene {
   private gRoutes!: Phaser.GameObjects.Graphics;
   private gSel!: Phaser.GameObjects.Graphics;
   private ships = new Map<number, Phaser.GameObjects.Image>();
-  private freighters = new Map<string, Phaser.GameObjects.Image>();
+  private freighters = new Map<string, { img: Phaser.GameObjects.Image; box: Phaser.GameObjects.Image }>();
   private dyson: Phaser.GameObjects.Image | null = null;
   private sun!: Phaser.GameObjects.Image;
   private sunHalo!: Phaser.GameObjects.Image;
@@ -124,14 +124,20 @@ export class GalaxyScene extends Phaser.Scene {
     }
     // 항로 화물선
     const routes = new Set(this.core.state.routes.map((r) => r.id));
-    for (const [id, img] of this.freighters) {
+    for (const [id, f] of this.freighters) {
       if (!routes.has(id)) {
-        img.destroy();
+        f.img.destroy();
+        f.box.destroy();
         this.freighters.delete(id);
       }
     }
     for (const r of this.core.state.routes) {
-      if (!this.freighters.has(r.id)) this.freighters.set(r.id, this.add.image(0, 0, texShip('freighter')).setScale(PX).setDepth(29));
+      if (!this.freighters.has(r.id)) {
+        this.freighters.set(r.id, {
+          img: this.add.image(0, 0, texShip('freighter')).setScale(PX).setDepth(29),
+          box: this.add.image(0, 0, texIcon('crate')).setScale(1).setDepth(29.5),
+        });
+      }
     }
     // 다이슨 링
     const dm = this.core.state.megas.find((m) => m.id === 'dysonRing');
@@ -279,10 +285,20 @@ export class GalaxyScene extends Phaser.Scene {
       }
       const f = this.freighters.get(r.id);
       if (f) {
-        const t = (Math.sin(this.tt * 0.25 + r.id.length) + 1) / 2;
-        const dir = Math.cos(this.tt * 0.25 + r.id.length) >= 0;
-        f.setPosition(ax + (bx - ax) * t, ay + (by - ay) * t - 6);
-        f.setRotation(Math.atan2(by - ay, bx - ax) + (dir ? 0 : Math.PI));
+        const ph = this.tt * 0.25 + r.id.length;
+        const t = (Math.sin(ph) + 1) / 2;
+        const dir = Math.cos(ph) >= 0;
+        const x = ax + (bx - ax) * t;
+        const y = ay + (by - ay) * t - 6;
+        const rot = Math.atan2(by - ay, bx - ax) + (dir ? 0 : Math.PI);
+        f.img.setPosition(x, y).setRotation(rot);
+        // 짐을 실은 쪽(가는 길)에만 상자 표시
+        f.box.setVisible(dir).setPosition(x, y - 14 + Math.sin(this.tt * 3 + r.id.length) * 1.5);
+        // 끝에 가까워 느려질 때는 꼬리를 줄임
+        const speed = Math.abs(Math.cos(ph));
+        if (!this.app.core.state.settings.reduceMotion && Math.random() < dt * 14 * speed) {
+          this.fx.spawn(x - Math.cos(rot) * 12, y - Math.sin(rot) * 12, texDot(Math.random() < 0.5 ? '#7ff0ff' : '#ffffff', 2), { vx: -Math.cos(rot) * 16, vy: -Math.sin(rot) * 16, max: 0.45, add: true, scale: PX });
+        }
       }
     }
     // 원정 중인 우주선

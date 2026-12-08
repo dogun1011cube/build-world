@@ -9,7 +9,7 @@ import { RESOURCES, fmt, type ResourceId } from '../data/resources';
 import { tierOf } from '../art/buildings';
 import {
   texTile, texCliff, texDeco, texDeposit, texBuilding, texScaffold, texBlades, texRocket, texSlime,
-  texShadow, texHalo, texDot, texIcon, WATER_FRAMES, type BuildingSprite,
+  texShadow, texHalo, texDot, texIcon, texShip, WATER_FRAMES, type BuildingSprite,
 } from './tex';
 import { Fx } from './fx';
 import { WeatherFx } from './weather';
@@ -38,6 +38,7 @@ interface BView {
   bar: Phaser.GameObjects.Graphics | null;
   blades: Phaser.GameObjects.Image | null;
   alert: Phaser.GameObjects.Image | null;
+  alertK: string;
   extra: Phaser.GameObjects.Image | null;
   lights: Phaser.GameObjects.Image[];
   smokeT: number;
@@ -330,6 +331,9 @@ export class PlanetScene extends Phaser.Scene {
       fv.glow.destroy();
     }
     this.frags.clear();
+    this.cargo?.img.destroy();
+    this.cargo = null;
+    this.cargoT = 6 + Math.random() * 6;
     this.buildTerrain();
     this.syncBuildings();
     this.syncSlimes();
@@ -498,7 +502,7 @@ export class PlanetScene extends Phaser.Scene {
     const [wx, wy] = W(b.x + s, b.y + s);
     const depth = OBJ + (b.x + b.y + s) * 10 + 2;
     const img = this.add.image(wx, wy, spr.key).setOrigin(spr.ox, spr.oy).setDepth(depth);
-    const v: BView = { inst: b, bx: b.x, by: b.y, img, glow: null, spr, tier, built, scaffold: null, bar: null, blades: null, alert: null, extra: null, lights: [], smokeT: Math.random() * 2, phase: Math.random() * 6, night: null };
+    const v: BView = { inst: b, bx: b.x, by: b.y, img, glow: null, spr, tier, built, scaffold: null, bar: null, blades: null, alert: null, alertK: '', extra: null, lights: [], smokeT: Math.random() * 2, phase: Math.random() * 6, night: null };
     if (!built) {
       img.setAlpha(0.85);
       const sc = texScaffold(s);
@@ -1126,6 +1130,72 @@ export class PlanetScene extends Phaser.Scene {
   }
   private rockets: { img: Phaser.GameObjects.Image; t: number; sx: number; sy: number; home: Phaser.GameObjects.Image }[] = [];
 
+  // ── 항로 화물선: 연결된 행성의 교역 터미널(없으면 우주항)에 가끔 내려앉아 짐을 내림
+  private cargoT = 8;
+  private cargo: { img: Phaser.GameObjects.Image; t: number; sx: number; sy: number; tx: number; ty: number; ex: number; ey: number; res: ResourceId; dropped: boolean } | null = null;
+
+  private updateCargo(dt: number) {
+    const c = this.cargo;
+    if (c) {
+      c.t += dt;
+      const t = c.t;
+      let x: number, y: number;
+      if (t < 2.4) {
+        const k = 1 - Math.pow(1 - t / 2.4, 3);
+        x = c.sx + (c.tx - c.sx) * k;
+        y = c.sy + (c.ty - c.sy) * k;
+        c.img.setFlipX(c.tx < c.sx).setRotation((c.tx < c.sx ? -1 : 1) * 0.12 * (1 - k));
+      } else if (t < 4) {
+        x = c.tx;
+        y = c.ty + Math.sin((t - 2.4) * 5) * 0.8;
+        c.img.setRotation(0);
+        // 하역 빔: 배에서 터미널로 내려가는 빛 알갱이
+        if (this.fx.enabled && Math.random() < dt * 30) {
+          this.fx.spawn(c.tx + (Math.random() - 0.5) * 6, c.ty + 5, texDot(Math.random() < 0.6 ? '#7ff0ff' : '#ffd56a', 2), { vy: 34, max: 0.45, add: true, depth: UI - 31 });
+        }
+        if (!c.dropped) {
+          c.dropped = true;
+          this.later(500, () => this.fx.icon(c.tx - 5, c.ty + 20, 'crate', UI - 29));
+          this.later(950, () => this.fx.icon(c.tx + 6, c.ty + 18, c.res, UI - 29));
+        }
+      } else {
+        const k = Math.pow((t - 4) / 2.4, 2);
+        x = c.tx + (c.ex - c.tx) * k;
+        y = c.ty + (c.ey - c.ty) * k;
+        c.img.setFlipX(c.ex < c.tx).setRotation((c.ex < c.tx ? 1 : -1) * 0.15 * k);
+      }
+      c.img.setPosition(Math.round(x), Math.round(y));
+      if (this.fx.enabled && Math.random() < dt * 14) {
+        const back = c.img.flipX ? 1 : -1;
+        this.fx.spawn(x + back * 9, y + 1, texDot(Math.random() < 0.5 ? '#7ff0ff' : '#ffffff', 2), { vx: back * 18, vy: 4, max: 0.35, add: true, depth: UI - 31 });
+      }
+      if (t > 6.4) {
+        c.img.destroy();
+        this.cargo = null;
+      }
+      return;
+    }
+    this.cargoT -= dt;
+    if (this.cargoT > 0) return;
+    this.cargoT = 20 + Math.random() * 15;
+    if (this.core.state.settings.reduceMotion) return;
+    const node = this.planet.nodeId;
+    if (!this.core.state.routes.some((r) => r.a === node || r.b === node)) return;
+    const vs = [...this.views.values()].filter((v) => v.built);
+    const pad = vs.find((v) => v.inst.type === 'tradeTerminal') ?? vs.find((v) => v.inst.type === 'spaceport');
+    if (!pad) return;
+    const [tx, ty0] = this.bTop(pad);
+    const ty = ty0 - 24;
+    const wv = this.cameras.main.worldView;
+    const left = Math.random() < 0.5;
+    const sx = left ? wv.x - 30 : wv.right + 30;
+    const ex = left ? wv.right + 30 : wv.x - 30;
+    const pool = (['minerals', 'bio', 'energy', 'gel', 'alloy', 'crystal', 'circuits'] as ResourceId[]).filter((r) => this.core.state.resources[r] > 0);
+    const res = pool[Math.floor(Math.random() * pool.length)] ?? 'minerals';
+    const img = this.add.image(sx, wv.y - 20, texShip('freighter')).setDepth(UI - 30);
+    this.cargo = { img, t: 0, sx, sy: wv.y - 20, tx, ty, ex, ey: wv.y - 30, res, dropped: false };
+  }
+
   // ───────────────────────── 업데이트 ─────────────────────────
 
   update(_t: number, dms: number) {
@@ -1166,6 +1236,7 @@ export class PlanetScene extends Phaser.Scene {
     this.updateWild(dt);
     this.updateFragments(dt);
     this.updateRockets(dt);
+    this.updateCargo(dt);
     this.weatherFx.update(dt);
     this.fx.update(dt);
     this.updateCamera(dt);
@@ -1200,7 +1271,8 @@ export class PlanetScene extends Phaser.Scene {
       const entry = plan.entryFor(b.id);
       const eff = entry ? entry.eff : 1;
       const def = BUILDINGS[b.type];
-      const active = eff > 0.05;
+      const paused = !!(b.paused || b.held);
+      const active = !paused && eff > 0.05;
       if (v.glow) v.glow.setAlpha(active ? 0.75 + 0.25 * Math.sin(this.tt * 2.5 + v.phase) : 0.25);
       if (v.night) v.night.setAlpha(this.weatherFx.darkness * (active ? 0.42 : 0.14) * (0.88 + 0.12 * Math.sin(this.tt * 1.7 + v.phase)));
       for (let i = 0; i < v.lights.length; i++) v.lights[i].setAlpha(active ? (Math.sin(this.tt * 3 + i * 1.7 + v.phase) > 0 ? 1 : 0.35) : 0.15);
@@ -1217,16 +1289,18 @@ export class PlanetScene extends Phaser.Scene {
         for (const [sx, sy] of v.spr.meta.smoke) this.fx.smoke(v.img.x + sx, v.img.y + sy, false, v.img.depth + 3);
         for (const [sx, sy] of v.spr.meta.steam) this.fx.smoke(v.img.x + sx, v.img.y + sy, true, v.img.depth + 3);
       }
-      // 입력 부족 경고
-      const short = entry && def.consumes && eff < 0.5;
-      if (short && !v.alert) v.alert = this.add.image(0, 0, texIcon('bolt')).setDepth(UI - 15);
-      if (!short && v.alert) {
-        v.alert.destroy();
-        v.alert = null;
+      // 입력 부족 경고 · 일시정지 표시
+      const ak = paused ? 'pause' : entry && def.consumes && eff < 0.5 ? 'bolt' : '';
+      if (ak !== v.alertK) {
+        v.alert?.destroy();
+        v.alert = ak ? this.add.image(0, 0, texIcon(ak)).setDepth(UI - 15).setName('lit') : null;
+        if ((ak === 'pause') !== (v.alertK === 'pause')) v.img.setAlpha(paused ? 0.78 : 1);
+        v.alertK = ak;
       }
       if (v.alert) {
         const [x, y] = this.bTop(v);
-        v.alert.setPosition(x, y - 6 + Math.sin(this.tt * 5) * 2).setAlpha(0.6 + 0.4 * Math.abs(Math.sin(this.tt * 4)));
+        if (paused) v.alert.setPosition(x, y - 6).setAlpha(0.85);
+        else v.alert.setPosition(x, y - 6 + Math.sin(this.tt * 5) * 2).setAlpha(0.6 + 0.4 * Math.abs(Math.sin(this.tt * 4)));
       }
       if (active && def.produces) working.push(v);
     }

@@ -88,7 +88,12 @@ export class InfoCard {
     for (const [k, v] of Object.entries(rates.out)) outEff[k as ResourceId] = (v as number) * eff;
     const inEff: Partial<Record<ResourceId, number>> = {};
     for (const [k, v] of Object.entries(rates.inp)) inEff[k as ResourceId] = (v as number) * eff;
-    if (Object.keys(outEff).length || Object.keys(inEff).length) {
+    const paused = core.automation.isPaused(b);
+    if (paused) {
+      const rule = b.held && !b.paused;
+      body += `<div class="card" style="margin-top:8px;box-shadow:inset 0 0 0 2px var(--gold)"><div class="tt" style="color:var(--gold)">${ic('pause')} ${rule ? '자동화 규칙으로 멈춤' : '일시정지됨'}</div><div class="ds">생산도 소비도 하지 않아요.</div><div class="btnrow"><button class="btn small primary" data-a="ipause" data-v="${b.id}">다시 가동</button></div></div>`;
+    }
+    if (!paused && (Object.keys(outEff).length || Object.keys(inEff).length)) {
       body += `<div class="sect">생산</div><div>${rateHTML(outEff, 'prod')} ${rateHTML(inEff, 'cons')}</div>`;
       if (def.consumes) body += `<div class="kv"><span>가동률</span><span style="color:${eff < 0.99 ? 'var(--red)' : 'var(--green)'}">${Math.round(eff * 100)}%${eff < 0.99 ? ' (재료 부족)' : ''}</span></div>`;
       const pr = rates.parts;
@@ -145,7 +150,8 @@ export class InfoCard {
     const afford = core.res.canAfford(ucost);
     body += `<div class="sect">관리</div>`;
     if (!maxed) body += `<div class="ds">업그레이드 → Lv.${b.level + 1} (생산 ×${def.levelProd}${slots ? ', 2레벨마다 슬라임 자리 +1' : ''})</div>${costHTML(core, ucost)}`;
-    body += `<div class="btnrow">${feat.join('')}<button class="btn small ${!maxed && afford ? 'gold' : ''}" data-a="upgrade" data-v="${b.id}" ${!maxed && afford ? '' : 'disabled'}>${ic('up')} ${maxed ? '최대 레벨' : '업그레이드'}</button>
+    const pauseBtn = core.automation.canPause(b) ? `<button class="btn small" data-a="ipause" data-v="${b.id}" title="멈추면 생산도 소비도 하지 않아요">${ic('pause')} ${paused ? '다시 가동' : '일시정지'}</button>` : '';
+    body += `<div class="btnrow">${feat.join('')}<button class="btn small ${!maxed && afford ? 'gold' : ''}" data-a="upgrade" data-v="${b.id}" ${!maxed && afford ? '' : 'disabled'}>${ic('up')} ${maxed ? '최대 레벨' : '업그레이드'}</button>${pauseBtn}
       ${def.feature === 'hq' ? '' : `<button class="btn small" data-a="move" data-v="${b.id}">이동</button><button class="btn small danger" data-a="demolish" data-v="${b.id}">철거</button>`}</div>`;
     return `${head}<div class="ibody">${body}</div>`;
   }
@@ -277,6 +283,9 @@ export class InfoCard {
         break;
       case 'upgrade':
         if (core.buildings.upgrade(Number(v))) app.sfx.play('upgrade');
+        break;
+      case 'ipause':
+        core.automation.togglePause(Number(v));
         break;
       case 'move':
         app.setMove(Number(v));

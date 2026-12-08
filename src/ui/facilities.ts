@@ -3,14 +3,15 @@ import type { BuildingInst, PlanetState } from '../core/state';
 import { BUILDINGS, CATEGORY_NAMES, CATEGORY_ORDER, type BuildingDef } from '../data/buildings';
 import { RESOURCES, RESOURCE_ORDER, fmt, fmtTime, type ResMap, type ResourceId } from '../data/resources';
 import { esc, ic, buildingURL, rateHTML, bar } from './util';
+import { renderFlow, renderAutomation, type RuleDraft } from './economy';
 
 /** 시설 현황 — 건물 한 채의 지금 상태 */
 export interface FacRow {
   p: PlanetState;
   b: BuildingInst;
   def: BuildingDef;
-  /** build 건설 중 · short 재료 부족 · full 저장 가득 · run 가동 중 · func 생산 없는 기능 건물 */
-  status: 'build' | 'short' | 'full' | 'run' | 'func';
+  /** build 건설 중 · paused 멈춤 · short 재료 부족 · full 저장 가득 · run 가동 중 · func 생산 없는 기능 건물 */
+  status: 'build' | 'paused' | 'short' | 'full' | 'run' | 'func';
   eff: number;
   /** 실제 초당 생산/소비 (가동률 반영) */
   out: ResMap;
@@ -20,7 +21,7 @@ export interface FacRow {
   slots: number;
 }
 
-export type FacTab = 'all' | 'res' | 'build' | 'issue';
+export type FacTab = 'all' | 'res' | 'build' | 'issue' | 'flow' | 'auto';
 
 const FULL = 0.999;
 
@@ -76,6 +77,11 @@ export function facilityRows(core: GameCore, planets: PlanetState[]): FacRow[] {
         rows.push(row);
         continue;
       }
+      if (b.paused || b.held) {
+        row.status = 'paused';
+        rows.push(row);
+        continue;
+      }
       const e = entries.get(b.id);
       if (e) {
         row.eff = e.eff;
@@ -105,6 +111,8 @@ function statusTag(r: FacRow): string {
   switch (r.status) {
     case 'build':
       return `<span class="tag c">건설 중 ${Math.floor(r.b.progress * 100)}%</span>`;
+    case 'paused':
+      return `<span class="tag y">${r.b.held && !r.b.paused ? '규칙으로 멈춤' : '멈춤'}</span>`;
     case 'short':
       return `<span class="tag r">재료 부족 · 가동 ${Math.round(r.eff * 100)}%</span>`;
     case 'full':
@@ -121,6 +129,8 @@ function rowHTML(core: GameCore, r: FacRow, opts: { planetName: boolean; selecte
   let detail = '';
   if (r.status === 'build') {
     detail = `${bar(r.b.progress)}<div class="meta">남은 시간 ${fmtTime((1 - b.progress) * def.buildTime)}</div>`;
+  } else if (r.status === 'paused') {
+    detail = `<div class="fnote">생산도 소비도 멈췄어요 <button class="btn small" data-a="unpause" data-v="${b.id}">다시 가동</button></div>`;
   } else {
     const rates = `${rateHTML(r.out, 'prod')} ${rateHTML(r.inp, 'cons')}`.trim();
     const fn = functionText(core, r);
@@ -143,6 +153,7 @@ export interface FacOpts {
   scopeAll: boolean;
   selected: number | null;
   tabBtn: (panel: string, id: string, label: string, n?: number | string) => string;
+  draft: RuleDraft;
 }
 
 export function renderFacilities(core: GameCore, o: FacOpts): [string, string] {
@@ -155,11 +166,14 @@ export function renderFacilities(core: GameCore, o: FacOpts): [string, string] {
   const nShort = rows.filter((r) => r.status === 'short').length;
   const nFull = rows.filter((r) => r.status === 'full').length;
   const nRun = rows.filter((r) => r.status === 'run').length;
+  const nPaused = rows.filter((r) => r.status === 'paused').length;
   const tabs = [
     o.tabBtn('facilities', 'all', '전체', rows.length || undefined),
     o.tabBtn('facilities', 'res', '자원별'),
     o.tabBtn('facilities', 'build', '건설 중', nBuild || undefined),
     o.tabBtn('facilities', 'issue', '확인 필요', nShort + nFull || undefined),
+    o.tabBtn('facilities', 'flow', '흐름'),
+    o.tabBtn('facilities', 'auto', '자동화', st.rules.length || undefined),
   ].join('');
   const usedSlots = rows.reduce((s, r) => s + (r.status === 'build' ? 0 : r.b.slimes.length), 0);
   const allSlots = rows.reduce((s, r) => s + (r.status === 'build' ? 0 : r.slots), 0);
@@ -167,13 +181,15 @@ export function renderFacilities(core: GameCore, o: FacOpts): [string, string] {
     ? `<div class="fscope"><button class="btn small ${scopeAll ? '' : 'primary'}" data-a="facscope" data-v="here">이 행성 (${esc(core.planets.active.name)})</button><button class="btn small ${scopeAll ? 'primary' : ''}" data-a="facscope" data-v="all">모든 행성</button></div>`
     : '';
   const summary = `${scope}<div class="card fsum">
-    <span class="tag g">가동 중 ${nRun}</span>${nBuild ? `<span class="tag c">건설 중 ${nBuild}</span>` : ''}${nShort ? `<span class="tag r">재료 부족 ${nShort}</span>` : ''}${nFull ? `<span class="tag y">저장 가득 ${nFull}</span>` : ''}
+    <span class="tag g">가동 중 ${nRun}</span>${nBuild ? `<span class="tag c">건설 중 ${nBuild}</span>` : ''}${nShort ? `<span class="tag r">재료 부족 ${nShort}</span>` : ''}${nFull ? `<span class="tag y">저장 가득 ${nFull}</span>` : ''}${nPaused ? `<span class="tag y">멈춤 ${nPaused}</span>` : ''}
     <span class="tag">${ic('slime')} 슬라임 ${usedSlots}/${allSlots}</span></div>`;
   if (!rows.length) {
     return [tabs, `${summary}<div class="hint">아직 지은 건물이 없어요.</div><div class="btnrow"><button class="btn primary" data-a="panel" data-v="build">${ic('build')} 건설하러 가기</button></div>`];
   }
   const ro = { planetName: scopeAll, selected: o.selected };
   let body = '';
+  if (o.tab === 'flow') return [tabs, scope + renderFlow(core, rows, planets, scopeAll)];
+  if (o.tab === 'auto') return [tabs, renderAutomation(core, o.draft)];
   if (o.tab === 'res') body = renderByResource(core, rows, planets, ro, scopeAll);
   else if (o.tab === 'build') {
     const list = rows.filter((r) => r.status === 'build').sort((a, b) => b.b.progress - a.b.progress);

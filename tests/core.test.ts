@@ -9,6 +9,7 @@ import { maxAssignment } from '../src/core/assign';
 import { facilityRows } from '../src/ui/facilities';
 import { DAY_LEN, NIGHT_START, MASTERY } from '../src/data/life';
 import { dayKey, weekKey } from '../src/core/managers/missions';
+import { MARKET_FEE } from '../src/core/managers/market';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -402,6 +403,109 @@ describe('core', () => {
     const got = core.life.collect(f.id);
     expect(got).not.toBeNull();
     expect(core.state.stats.fragments).toBe(1);
+  });
+
+  it('market trades with fees, storage caps and price impact', () => {
+    const core = new GameCore(GameCore.newState(21));
+    const st = core.state;
+    st.resources.minerals = 500;
+    // 1단계에서는 닫혀 있음
+    expect(core.market.trade('minerals', 'bio', 100)).toBeNull();
+    st.stage = 2;
+    st.resources.bio = 0;
+    const q = core.market.quote('minerals', 'bio', 100);
+    expect(q.amount).toBe(100);
+    expect(q.got).toBe(Math.floor(100 * (1 - MARKET_FEE)));
+    const r = core.market.trade('minerals', 'bio', 100)!;
+    expect(r).not.toBeNull();
+    expect(st.resources.minerals).toBe(400);
+    expect(st.resources.bio).toBe(r.got);
+    expect(st.stats.trades).toBe(1);
+    // 판 자원은 값이 떨어지고 산 자원은 오름
+    expect(st.market.mult.minerals).toBeLessThan(1);
+    expect(st.market.mult.bio).toBeGreaterThan(1);
+    // 받을 곳이 가득 차면 그만큼만 교환
+    st.resources.bio = core.res.cap('bio') - 5;
+    const capped = core.market.quote('minerals', 'bio', 400);
+    expect(capped.capped).toBe(true);
+    expect(capped.got).toBeLessThanOrEqual(5);
+    // 시세는 시간이 지나며 움직이되 범위를 벗어나지 않음
+    for (let i = 0; i < 40; i++) {
+      st.time = st.market.next;
+      core.market.step(true);
+    }
+    expect(st.market.hist.minerals.length).toBeGreaterThan(10);
+    for (const v of Object.values(st.market.mult)) {
+      expect(v).toBeGreaterThanOrEqual(0.5);
+      expect(v).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('automation rules and manual pause stop buildings', () => {
+    const core = new GameCore(GameCore.newState(22));
+    const st = core.state;
+    const p = core.planets.active;
+    st.stage = 3;
+    const spot = findSpot(core, 'factory')!;
+    const f = core.buildings.place('factory', spot.x, spot.y, { free: true, instant: true })!;
+    core.step(0.2);
+    expect(core.res.entryFor(f.id)).toBeTruthy();
+    // 직접 멈춤 → 생산 계획에서 빠지고, 최적 배치 대상에서도 빠짐
+    core.slimes.create('mineral', p, { level: 2 });
+    expect(core.automation.togglePause(f.id)).toBe(true);
+    expect(core.res.entryFor(f.id)).toBeUndefined();
+    core.slimes.optimize(p);
+    expect(f.slimes.length).toBe(0);
+    expect(core.automation.togglePause(f.id)).toBe(false);
+    expect(core.res.entryFor(f.id)).toBeTruthy();
+    // 규칙: 광물이 적으면 멈추고 많으면 다시 가동
+    expect(core.automation.addGuard('factory', 'minerals', 20, 60)).toBe(true);
+    expect(st.rules.length).toBe(2);
+    st.resources.minerals = 0;
+    core.automation.evaluate();
+    expect(f.held).toBe(true);
+    expect(core.res.entryFor(f.id)).toBeUndefined();
+    // 사이 구간에서는 상태 유지 (깜빡임 없음)
+    st.resources.minerals = core.res.cap('minerals') * 0.4;
+    core.automation.evaluate();
+    expect(f.held).toBe(true);
+    st.resources.minerals = core.res.cap('minerals');
+    core.automation.evaluate();
+    expect(f.held).toBe(false);
+    // 규칙을 지우면 멈춤이 풀림
+    st.resources.minerals = 0;
+    core.automation.evaluate();
+    expect(f.held).toBe(true);
+    for (const r of [...st.rules]) core.automation.removeRule(r.id);
+    expect(f.held).toBe(false);
+    // 규칙 개수 제한
+    for (let i = 0; i < 20; i++) core.automation.addRule({ res: 'energy', op: 'below', pct: 10, action: 'pause', target: 'factory' });
+    expect(st.rules.length).toBe(core.automation.maxRules());
+  });
+
+  it('saves from before the economy update still load', () => {
+    const core = new GameCore(GameCore.newState(23));
+    const raw = JSON.parse(SaveManager.serialize(core.state));
+    raw.v = 2;
+    delete raw.state.rules;
+    delete raw.state.market;
+    const st = SaveManager.parse(JSON.stringify(raw))!;
+    expect(st).not.toBeNull();
+    expect(st.rules).toEqual([]);
+    expect(st.market.mult.minerals).toBe(1);
+    expect(st.market.boom).toBeNull();
+    // 저장 → 불러오기 후에도 멈춤과 규칙이 유지됨
+    const c2 = new GameCore(st);
+    c2.state.stage = 3;
+    const spot = findSpot(c2, 'factory')!;
+    const f = c2.buildings.place('factory', spot.x, spot.y, { free: true, instant: true })!;
+    c2.automation.togglePause(f.id);
+    c2.automation.addRule({ res: 'energy', op: 'below', pct: 10, action: 'pause', target: 'factory' });
+    c2.state.market.mult.alloy = 1.7;
+    const st2 = SaveManager.parse(SaveManager.serialize(c2.state))!;
+    expect(st2.planets[0].buildings.find((b) => b.id === f.id)!.paused).toBe(true);
+    expect(st2.rules.length).toBe(1);
+    expect(st2.market.mult.alloy).toBeCloseTo(1.7);
   });
 
   it('rejects corrupted saves gracefully', () => {

@@ -6,7 +6,7 @@ import type { MegaId } from '../data/research';
 import type { Affinity } from '../data/slimes';
 import type { TraitId, WeatherId } from '../data/life';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface BuildingInst {
   id: number;
@@ -17,6 +17,32 @@ export interface BuildingInst {
   /** 건설 진행도 0~1 */
   progress: number;
   slimes: number[];
+  /** 직접 멈춤 */
+  paused?: boolean;
+  /** 자동화 규칙이 멈춤 */
+  held?: boolean;
+}
+
+export interface AutoRule {
+  id: number;
+  res: ResourceId;
+  op: 'below' | 'above';
+  /** 저장 한도 대비 % */
+  pct: number;
+  action: 'pause' | 'resume';
+  target: BuildingId;
+  on: boolean;
+}
+
+export interface MarketState {
+  /** 자원별 시세 배수 (1 = 기준가) */
+  mult: Record<ResourceId, number>;
+  /** 최근 시세 기록 */
+  hist: Record<ResourceId, number[]>;
+  /** 다음 시세 변동 시각 */
+  next: number;
+  /** 수요 급증 */
+  boom: { res: ResourceId; until: number } | null;
 }
 
 export interface PlanetState {
@@ -187,6 +213,17 @@ export interface GameState {
   missions: MissionState;
   /** 선택을 기다리는 탐사 사건 */
   pendingEvents: PendingEvent[];
+  /** 자동화 규칙 */
+  rules: AutoRule[];
+  market: MarketState;
+}
+
+export function emptyMarket(): MarketState {
+  const one = emptyResources();
+  for (const k of Object.keys(one) as ResourceId[]) one[k] = 1;
+  const hist = {} as Record<ResourceId, number[]>;
+  for (const k of Object.keys(one) as ResourceId[]) hist[k] = [1];
+  return { mult: one, hist, next: 0, boom: null };
 }
 
 export function emptyMissions(): MissionState {

@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, type GameState } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, type GameState } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -87,6 +87,8 @@ export class SaveManager {
         b.level = num(b.level, 1, 1, BUILDINGS[b.type as keyof typeof BUILDINGS].maxLevel) | 0;
         b.progress = num(b.progress, 1, 0, 1);
         b.slimes = arr<number>(b.slimes).filter((n) => typeof n === 'number');
+        b.paused = b.paused === true;
+        b.held = b.held === true;
         buildingIds.add(b.id);
       }
     }
@@ -125,6 +127,20 @@ export class SaveManager {
       .filter((e) => e && typeof e.id === 'number' && EXP_EVENTS.some((d) => d.id === e.event))
       .map((e) => ({ id: e.id, event: e.event, node: typeof e.node === 'string' ? e.node : '', ring: num(e.ring, 1, 1, 10) }))
       .slice(0, 3);
+    const rules = arr<any>(s.rules)
+      .filter((r) => r && typeof r.id === 'number' && BUILDINGS[r.target as keyof typeof BUILDINGS] && RESOURCE_ORDER.includes(r.res))
+      .map((r) => ({ id: r.id, res: r.res, op: r.op === 'above' ? 'above' : 'below', pct: num(r.pct, 50, 0, 100), action: r.action === 'resume' ? 'resume' : 'pause', target: r.target, on: r.on !== false }) as GameState['rules'][number]);
+    const market = emptyMarket();
+    if (s.market && typeof s.market === 'object') {
+      for (const r of RESOURCE_ORDER) {
+        market.mult[r] = num(s.market.mult?.[r], 1, 0.5, 2);
+        const h = arr<number>(s.market.hist?.[r]).filter((v) => typeof v === 'number' && isFinite(v)).slice(-24);
+        market.hist[r] = h.length ? h : [1];
+      }
+      market.next = num(s.market.next, 0);
+      const bm = s.market.boom;
+      market.boom = bm && RESOURCE_ORDER.includes(bm.res) ? { res: bm.res, until: num(bm.until, 0) } : null;
+    }
     const st: GameState = {
       version: SAVE_VERSION,
       seed: num(s.seed, 12345) | 0,
@@ -156,9 +172,11 @@ export class SaveManager {
       weather,
       missions,
       pendingEvents,
+      rules,
+      market,
     };
     // nextId가 기존 id보다 커야 함
-    const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id), ...pendingEvents.map((e) => e.id));
+    const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id), ...pendingEvents.map((e) => e.id), ...rules.map((r) => r.id));
     st.nextId = Math.max(st.nextId, maxId + 1);
     for (const d of slimes.map((x: any) => x.species)) if (!st.discovered.includes(d)) st.discovered.push(d);
     // 탐사 중인 우주선 상태 정합성

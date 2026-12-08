@@ -483,3 +483,45 @@ textarea { width: 100%; height: 90px; background: #0a1020; color: var(--ink); bo
 .frow .fdot { width: 20px; flex: none; }
 .frow .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frow .fpct { width: 34px; text-align: right; flex: none; }
+.frow.wrap .fname { white-space: normal; }
+
+/* ── 생산 흐름 ── */
+.flowbal { display: flex; align-items: center; gap: 6px; padding: 3px 2px; font-size: 11px; }
+.flowbal .fname { width: 74px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flowbal img, .fchip img, .mkrow img, .mkquote img, .rulebuild img { width: 12px; height: 12px; vertical-align: -2px; image-rendering: pixelated; }
+.fbars { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fbars i { display: block; height: 4px; min-width: 1px; }
+.fbars i.p { background: var(--green); }
+.fbars i.c { background: var(--coral); }
+.flowbal > .prod, .flowbal > .cons { width: 46px; text-align: right; flex: none; }
+.flowrow { display: flex; align-items: center; gap: 5px; padding: 6px 7px; margin: 4px 0; background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line2); font-size: 11px; flex-wrap: wrap; }
+.fin, .fout { display: flex; gap: 3px; flex-wrap: wrap; }
+.fnode { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 110px; }
+.fnode img { width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.fnode .fdot { width: 10px; height: 10px; background: var(--turq); box-shadow: 0 0 0 2px var(--out); flex: none; margin: 0 6px; }
+.farrow { color: var(--dim2); font-size: 11px; }
+.fchip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; background: rgba(255, 255, 255, 0.06); font-size: 10px; font-family: var(--font-s); }
+.fchip.prod { color: var(--green); }
+.fchip.cons { color: var(--dim); }
+.fchip.bad { color: var(--red); background: rgba(255, 122, 122, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 122, 122, 0.4); }
+
+/* ── 자동화 ── */
+.card.rule.off { opacity: 0.55; }
+.card.rule b, .frow b { color: var(--gold); font-weight: normal; }
+.rulebuild .meta { margin-top: 6px; }
+.rulebuild .btnrow { margin-top: 3px; }
+
+/* ── 시장 ── */
+.mkrow { display: flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 11px; border-bottom: 1px solid var(--line2); }
+.mkrow:last-child { border-bottom: none; }
+.mkrow .fname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkrow.boom { background: rgba(255, 213, 106, 0.08); }
+.spark { width: 60px; height: 16px; flex: none; }
+.mkx { width: 40px; text-align: right; flex: none; font-family: var(--font-s); }
+.mkrow > .prod, .mkrow > .cons, .mkrow > .meta:not(.mkv) { width: 36px; text-align: right; flex: none; }
+.mkv { width: 64px; text-align: right; flex: none; font-size: 10px; }
+.mkbox .meta { margin-top: 6px; }
+.mkbox .btnrow { margin-top: 3px; }
+.mkquote { margin: 10px 0 4px; padding: 8px; text-align: center; font-size: 14px; background: rgba(0, 0, 0, 0.25); box-shadow: inset 0 0 0 1px var(--line2); }
+.mkquote img { width: 16px; height: 16px; vertical-align: -3px; }
+.mkquote .prod { font-size: 14px; font-family: var(--font); }

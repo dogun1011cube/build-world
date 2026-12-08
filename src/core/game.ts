@@ -1,5 +1,5 @@
 import { EventBus, type ToastMsg } from './events';
-import { defaultSettings, emptyResources, emptyMissions, SAVE_VERSION, type GameState, type PlanetState } from './state';
+import { defaultSettings, emptyResources, emptyMissions, emptyMarket, SAVE_VERSION, type GameState, type PlanetState } from './state';
 import { PlanetManager, CENTER } from './managers/planet';
 import { BuildingManager } from './managers/buildings';
 import { ResourceManager } from './managers/resources';
@@ -10,6 +10,8 @@ import { ExplorationManager } from './managers/exploration';
 import { AchievementManager } from './managers/achievements';
 import { LifeManager } from './managers/life';
 import { MissionManager } from './managers/missions';
+import { MarketManager } from './managers/market';
+import { AutomationManager } from './managers/automation';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -42,6 +44,8 @@ export class GameCore {
   readonly achievements: AchievementManager;
   readonly life: LifeManager;
   readonly missions: MissionManager;
+  readonly market: MarketManager;
+  readonly automation: AutomationManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -63,6 +67,8 @@ export class GameCore {
     this.achievements = new AchievementManager(this);
     this.life = new LifeManager(this);
     this.missions = new MissionManager(this);
+    this.market = new MarketManager(this);
+    this.automation = new AutomationManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
     this.recomputeModifiers();
     if (this.state.slimes.length === 0 && this.state.time === 0) this.initNewGame();
@@ -118,6 +124,8 @@ export class GameCore {
       weather: {},
       missions: emptyMissions(),
       pendingEvents: [],
+      rules: [],
+      market: emptyMarket(),
     };
   }
 
@@ -171,6 +179,8 @@ export class GameCore {
     st.time += dt;
     this.res.step(dt, quiet);
     this.life.step(dt, quiet);
+    this.automation.step(dt);
+    this.market.step(quiet);
     // 건설 진행
     for (const p of st.planets) {
       for (const b of p.buildings) {

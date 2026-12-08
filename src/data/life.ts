@@ -247,6 +247,7 @@ export const MISSIONS: MissionDef[] = [
   { id: 'alloy', stat: 'prod_alloy', text: '합금 {n} 생산', need: s2(14), minStage: 3 },
   { id: 'launch', stat: 'launches', text: '탐사선 {n}번 보내기', need: () => 3, minStage: 5 },
   { id: 'event', stat: 'events', text: '탐사 사건 {n}번 해결', need: () => 2, minStage: 5 },
+  { id: 'trade', stat: 'trades', text: '시장에서 {n}번 교환하기', need: () => 3, minStage: 2 },
   // 주간
   { id: 'w_build', stat: 'built', text: '건물 {n}개 짓기', need: (st) => 10 + st * 2, weekly: true },
   { id: 'w_hatch', stat: 'hatched', text: '슬라임 {n}마리 부화', need: () => 8, weekly: true },
@@ -255,6 +256,7 @@ export const MISSIONS: MissionDef[] = [
   { id: 'w_frag', stat: 'fragments', text: '운석 조각 {n}개 줍기', need: () => 15, weekly: true },
   { id: 'w_snack', stat: 'snacks', text: '간식 {n}번 주기', need: () => 30, weekly: true },
   { id: 'w_launch', stat: 'launches', text: '탐사선 {n}번 보내기', need: () => 15, weekly: true, minStage: 5 },
+  { id: 'w_trade', stat: 'trades', text: '시장에서 {n}번 교환하기', need: () => 12, weekly: true, minStage: 2 },
 ];
 
 export const DAILY_COUNT = 3;

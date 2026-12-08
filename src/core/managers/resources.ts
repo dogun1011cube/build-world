@@ -178,7 +178,7 @@ export class ResourceManager {
     const plan: PlanEntry[] = [];
     for (const p of this.core.state.planets) {
       for (const b of p.buildings) {
-        if (b.progress < 1) continue;
+        if (b.progress < 1 || b.paused || b.held) continue;
         const { out, inp } = this.buildingRates(p, b);
         if (Object.keys(out).length || Object.keys(inp).length) plan.push({ planet: p.id, kind: 'building', id: b.id, out, inp, eff: 1 });
       }

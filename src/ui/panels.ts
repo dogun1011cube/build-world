@@ -10,6 +10,8 @@ import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime } from '../data/resour
 import { SaveManager } from '../core/save';
 import { accountError } from '../cloud/account';
 import { renderFacilities, type FacTab } from './facilities';
+import { renderMarket, type RuleDraft, type MarketSel } from './economy';
+import type { ResourceId } from '../data/resources';
 import { esc, ic, morph, slimeURL, buildingURL, costHTML, rateHTML, pct, bar, rarityStars } from './util';
 import { slimeContribution, WORKING_PASSIVE } from '../core/managers/resources';
 import type { MegaId } from '../data/research';
@@ -44,6 +46,8 @@ export class Panels {
   private tab: Record<string, string> = { build: 'all', slimes: 'list', facilities: 'all', research: 'avail', civ: 'overview', explore: 'fleet', achievements: 'missions' };
   /** 시설 현황: 모든 행성 보기 */
   private facAll = false;
+  private ruleDraft: RuleDraft = { res: 'energy', op: 'below', pct: 25, action: 'pause', target: null };
+  private mkSel: MarketSel = { sell: 'minerals', buy: 'energy', pct: 25 };
   private selSlime: number | null = null;
   private fuseA: number | null = null;
   private fuseB: number | null = null;
@@ -152,6 +156,7 @@ export class Panels {
           scopeAll: this.facAll,
           selected: this.ui.app.view === 'planet' ? this.ui.app.selected : null,
           tabBtn: (pn, id, label, n) => this.tabBtn(pn, id, label, n),
+          draft: this.ruleDraft,
         });
         break;
       case 'research':
@@ -479,9 +484,10 @@ export class Panels {
 
   // ───────────────────────── 문명 ─────────────────────────
   private renderCiv(): [string, string] {
-    const tabs = this.tabBtn('civ', 'overview', '진화') + this.tabBtn('civ', 'economy', '생산 현황') + this.tabBtn('civ', 'planets', '행성') + this.tabBtn('civ', 'history', '기록');
+    const tabs = this.tabBtn('civ', 'overview', '진화') + this.tabBtn('civ', 'economy', '생산 현황') + (this.core.market.unlocked ? this.tabBtn('civ', 'market', '시장') : '') + this.tabBtn('civ', 'planets', '행성') + this.tabBtn('civ', 'history', '기록');
     let c = '';
-    if (this.tab.civ === 'economy') c = this.renderEconomy();
+    if (this.tab.civ === 'market') c = renderMarket(this.core, this.mkSel);
+    else if (this.tab.civ === 'economy') c = this.renderEconomy();
     else if (this.tab.civ === 'history') c = this.renderHistory();
     else if (this.tab.civ === 'planets') c = this.renderPlanets();
     else c = this.renderStage();
@@ -864,6 +870,61 @@ export class Panels {
         this.render(false);
         if (this.selSlime !== null) setTimeout(() => this.body?.scrollTo({ top: 0, behavior: 'smooth' }), 10);
         return;
+      // ── 자동화
+      case 'rd': {
+        const [field, val] = v.split(':');
+        const d = this.ruleDraft as unknown as Record<string, unknown>;
+        d[field] = field === 'pct' ? +val : val;
+        break;
+      }
+      case 'radd': {
+        const d = this.ruleDraft;
+        this.core.automation.addRule({ res: d.res, op: d.op, pct: d.pct, action: d.action, target: v as BuildingId });
+        break;
+      }
+      case 'rguard': {
+        const [t, r, lo, hi] = v.split(':');
+        this.core.automation.addGuard(t as BuildingId, r as ResourceId, +lo, +hi);
+        break;
+      }
+      case 'rsave': {
+        const [t, r] = v.split(':');
+        const au = this.core.automation;
+        if (this.core.state.rules.length + 2 > au.maxRules()) this.core.toast({ text: `규칙 자리가 2개 필요해요 (최대 ${au.maxRules()}개)`, kind: 'warn' });
+        else {
+          au.addRule({ res: r as ResourceId, op: 'above', pct: 95, action: 'pause', target: t as BuildingId });
+          au.addRule({ res: r as ResourceId, op: 'below', pct: 70, action: 'resume', target: t as BuildingId });
+        }
+        break;
+      }
+      case 'rtoggle':
+        this.core.automation.toggleRule(+v);
+        break;
+      case 'rdel':
+        this.core.automation.removeRule(+v);
+        break;
+      case 'unpause': {
+        const f = this.core.buildings.find(+v);
+        if (f && this.core.automation.isPaused(f.b)) this.core.automation.togglePause(+v);
+        break;
+      }
+      // ── 시장
+      case 'mksell':
+        this.mkSel.sell = v as ResourceId;
+        if (this.mkSel.buy === v) this.mkSel.buy = (v === 'minerals' ? 'energy' : 'minerals') as ResourceId;
+        break;
+      case 'mkbuy':
+        this.mkSel.buy = v as ResourceId;
+        break;
+      case 'mkpct':
+        this.mkSel.pct = +v;
+        break;
+      case 'mktrade': {
+        const s = this.mkSel;
+        const q = this.core.market.trade(s.sell, s.buy, (this.core.state.resources[s.sell] * s.pct) / 100);
+        if (q) this.core.toast({ text: `${RESOURCES[s.sell].name} ${fmt(q.amount)} → ${RESOURCES[s.buy].name} ${fmt(q.got)}`, kind: 'good', icon: s.buy });
+        break;
+      }
       case 'snack':
         this.core.life.snack(+v);
         break;

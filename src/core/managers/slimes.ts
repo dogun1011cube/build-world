@@ -157,7 +157,7 @@ export class SlimeManager {
   autoAssign(p: PlanetState): number {
     let placed = 0;
     const idle = this.on(p).filter((s) => s.building == null);
-    const buildings = p.buildings.filter((b) => b.progress >= 1 && b.slimes.length < this.core.buildings.slots(b));
+    const buildings = p.buildings.filter((b) => b.progress >= 1 && !b.paused && b.slimes.length < this.core.buildings.slots(b));
     const pairs: { s: SlimeInst; b: (typeof buildings)[number]; v: number }[] = [];
     for (const s of idle) for (const b of buildings) {
       const aff = this.core.buildings.def(b).affinity;
@@ -211,7 +211,8 @@ export class SlimeManager {
     // 건물별 기여도 1당 가치
     const targets: { id: number; aff: string; unit: number; slots: number }[] = [];
     for (const b of p.buildings) {
-      if (b.progress < 1) continue;
+      // 직접 멈춘 건물은 일할 수 없으니 제외 (규칙으로 잠깐 멈춘 건물은 곧 다시 돌아가므로 포함)
+      if (b.progress < 1 || b.paused) continue;
       const slots = this.core.buildings.slots(b);
       if (slots <= 0) continue;
       const def = this.core.buildings.def(b);
