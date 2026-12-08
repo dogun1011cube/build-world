@@ -250,6 +250,8 @@ export const MISSIONS: MissionDef[] = [
   { id: 'trade', stat: 'trades', text: '시장에서 {n}번 교환하기', need: () => 3, minStage: 2 },
   { id: 'plant', stat: 'planted', text: '나무나 꽃 {n}그루 심기', need: () => 5 },
   { id: 'decor', stat: 'decor', text: '장식물 {n}개 놓기', need: () => 2 },
+  { id: 'gift', stat: 'gifts', text: '외계 문명에 선물 {n}번 보내기', need: () => 2, minStage: 5 },
+  { id: 'alienTrade', stat: 'alienTrades', text: '외계 문명과 {n}번 교역하기', need: () => 3, minStage: 5 },
   // 주간
   { id: 'w_build', stat: 'built', text: '건물 {n}개 짓기', need: (st) => 10 + st * 2, weekly: true },
   { id: 'w_hatch', stat: 'hatched', text: '슬라임 {n}마리 부화', need: () => 8, weekly: true },
@@ -261,6 +263,8 @@ export const MISSIONS: MissionDef[] = [
   { id: 'w_trade', stat: 'trades', text: '시장에서 {n}번 교환하기', need: () => 12, weekly: true, minStage: 2 },
   { id: 'w_decor', stat: 'decor', text: '장식물 {n}개 놓기', need: () => 8, weekly: true },
   { id: 'w_road', stat: 'roads', text: '길 {n}칸 깔기', need: () => 25, weekly: true, minStage: 2 },
+  { id: 'w_alien', stat: 'alienTrades', text: '외계 문명과 {n}번 교역하기', need: () => 12, weekly: true, minStage: 5 },
+  { id: 'w_boss', stat: 'bossHits', text: '거대 천체를 {n}번 공격하기', need: () => 5, weekly: true, minStage: 5 },
 ];
 
 export const DAILY_COUNT = 3;

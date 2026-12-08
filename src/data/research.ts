@@ -13,7 +13,7 @@ export const BRANCH_ORDER: Branch[] = ['eco', 'industry', 'science', 'slime', 's
 
 export type Feature =
   | 'evo2' | 'evo3' | 'fusion' | 'expeditions' | 'colonization' | 'routes'
-  | 'specialization' | 'stations' | 'megastructures' | 'autoAssign';
+  | 'specialization' | 'stations' | 'megastructures' | 'autoAssign' | 'defense';
 
 export type MegaId = 'dysonRing' | 'orbitalMegacity' | 'stellarGate' | 'nexusCore';
 
@@ -83,6 +83,7 @@ export const TECHS: TechDef[] = [
 
   // ── Stage 5
   T({ id: 'deepSpaceComms', name: '심우주 통신', branch: 'space', stage: 5, cost: { research: 3000, circuits: 50 }, requires: ['rocketry'], desc: '심우주 통신탑을 건설합니다. 탐사 범위 +60.', effects: [{ type: 'unlockBuilding', id: 'commsArray' }, { type: 'range', value: 60 }] }),
+  T({ id: 'planetaryDefense', name: '행성 방위', branch: 'space', stage: 5, cost: { research: 3400, alloy: 500 }, requires: ['rocketry'], desc: '방어 포탑과 전투함을 만듭니다. 우주 해적에 대비하고 거대 천체에 도전하세요.', effects: [{ type: 'unlockBuilding', id: 'defenseTower' }, { type: 'unlockShip', id: 'warship' }, { type: 'feature', id: 'defense' }] }),
   T({ id: 'astronomy', name: '천문학', branch: 'science', stage: 5, cost: { research: 3200, crystal: 60 }, requires: ['rocketry'], desc: '천문대를 건설합니다.', effects: [{ type: 'unlockBuilding', id: 'observatory' }] }),
   T({ id: 'orbitalMechanics', name: '궤도 역학', branch: 'space', stage: 5, cost: { research: 4000, alloy: 800 }, requires: ['rocketry'], desc: '우주선 속도 +25%, 궤도 엘리베이터를 건설합니다.', effects: [{ type: 'shipSpeed', value: 0.25 }, { type: 'unlockBuilding', id: 'orbitalElevator' }] }),
   T({ id: 'colonization', name: '행성 개척', branch: 'space', stage: 5, cost: { research: 4500, bio: 1500, circuits: 80 }, requires: ['rocketry'], desc: '개척선을 건조해 새로운 행성에 식민지를 세웁니다.', effects: [{ type: 'unlockShip', id: 'colony' }, { type: 'feature', id: 'colonization' }] }),

@@ -28,6 +28,7 @@ const HEIGHT: Partial<Record<BuildingId, number>> = {
   spaceport: 110,
   windTurbine: 70,
   commsArray: 70,
+  defenseTower: 64,
   miningFacility: 90,
   fusionReactor: 90,
   starForge: 90,
@@ -525,6 +526,33 @@ const DRAW: Record<BuildingId, (c: Ctx) => void> = {
     c.meta.lights.push([dx + 4 - c.ax, dy - 7 - c.ay, '#ff5a5a']);
     iso.box(1, 5.5, 2, 2.5, 2, 3, MATS.white);
     iso.light(5.5, 5.5, 18, '#7ff0ff');
+  },
+  defenseTower(c) {
+    const { iso, pc, t } = c;
+    base(c, 'concrete');
+    // 받침대
+    iso.box(1.2, 1.2, 2, 5.6, 5.6, 4, MATS.steelDark, { edges: true });
+    iso.cyl(4, 4, 6, 2.4, 3 + t, MATS.steel, { bands: [{ v: 0.5, c: '#ff5a5a' }] });
+    // 포탑 머리
+    const hz = 9 + t;
+    iso.dome(4, 4, hz, 2.6, mat('#a8b4c4'), { height: 5 });
+    const [hx, hy] = iso.P(4, 4, hz + 3);
+    // 포신 (오른쪽 위를 겨눔)
+    const len = 9 + t * 2;
+    for (let i = 0; i < len; i++) {
+      pc.set(hx + 2 + i, hy - 1 - Math.round(i * 0.55), col('#d8e2ec'));
+      pc.set(hx + 2 + i, hy - Math.round(i * 0.55), col('#5a6676'));
+      if (t >= 1) pc.set(hx + 1 + i, hy + 2 - Math.round(i * 0.55), col('#8b9bb0'));
+    }
+    const mx = hx + 2 + len;
+    const my = hy - 1 - Math.round(len * 0.55);
+    pc.set(mx, my, col('#ff7a7a'));
+    c.glow.set(mx, my, col('#ff5a5a', 255));
+    c.meta.lights.push([mx - c.ax, my - c.ay, '#ff5a5a']);
+    // 조준 렌즈
+    pc.set(hx - 1, hy, col('#7ff0ff'));
+    c.glow.set(hx - 1, hy, col('#7ff0ff', 220));
+    if (t >= 2) iso.light(1.6, 6.8, 6, '#ff5a5a');
   },
   observatory(c) {
     const { iso, pc, t } = c;

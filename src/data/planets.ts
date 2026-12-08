@@ -158,7 +158,7 @@ export const STAGES: StageDef[] = [
 ];
 
 // ───────── 은하 ─────────
-export type NodeKind = 'home' | 'planet' | 'asteroid' | 'nebula' | 'anomaly' | 'derelict';
+export type NodeKind = 'home' | 'planet' | 'asteroid' | 'nebula' | 'anomaly' | 'derelict' | 'alien' | 'boss';
 
 export const NODE_KIND_NAMES: Record<NodeKind, string> = {
   home: '고향 성계',
@@ -167,6 +167,8 @@ export const NODE_KIND_NAMES: Record<NodeKind, string> = {
   nebula: '성운',
   anomaly: '이상 현상',
   derelict: '고대 잔해',
+  alien: '외계 문명',
+  boss: '거대 천체',
 };
 
 export const NODE_KIND_DESC: Record<NodeKind, string> = {
@@ -176,6 +178,8 @@ export const NODE_KIND_DESC: Record<NodeKind, string> = {
   nebula: '연구 자료와 크리스탈이 떠도는 가스 구름. 우주·중력 슬라임이 서식합니다.',
   anomaly: '시공간이 뒤틀린 곳. 이색물질과 차원 슬라임, 유물이 발견됩니다.',
   derelict: '사라진 문명의 잔해. 유물과 설계도가 잠들어 있습니다.',
+  alien: '다른 슬라임 문명이 사는 별. 선물과 교역으로 친해지면 조약을 맺을 수 있습니다.',
+  boss: '거대한 무언가가 도사린 천체. 함대를 여러 번 보내 공략해야 합니다.',
 };
 
 export type StationKind = 'mining' | 'relay' | 'research';

@@ -124,6 +124,14 @@ export class ResearchManager {
       if (mg.id === 'orbitalMegacity') m.all += 0.3;
       if (mg.id === 'nexusCore') m.all += 0.5;
     }
+    // 외계 문명 조약 · 거대 천체 전리품
+    for (const e of this.core.cosmos?.effects() ?? []) {
+      switch (e.type) {
+        case 'mult': if (e.res === 'all') m.all += e.value; else m.res[e.res] += e.value; break;
+        case 'shipSpeed': m.shipSpeed += e.value; break;
+        case 'slimeBonus': m.slimeBonus += e.value; break;
+      }
+    }
     m.costReduction = Math.min(0.6, m.costReduction);
     return m;
   }

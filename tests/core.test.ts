@@ -585,6 +585,192 @@ describe('core', () => {
     expect(SaveManager.parse(JSON.stringify(raw))!.planets[0].edits).toEqual({ '7': 'r' });
   });
 
+  it('galaxy adventure: alien civs, pirates and boss bodies', () => {
+    const core = new GameCore(GameCore.newState(41));
+    const st = core.state;
+    const cm = core.cosmos;
+    st.stage = 5;
+    for (const r of Object.keys(st.resources) as (keyof typeof st.resources)[]) st.resources[r] = 20000;
+    // 좌표 배치 — 결정적이고 중복 없음
+    const aliens = st.nodes.filter((n) => n.kind === 'alien');
+    const bosses = st.nodes.filter((n) => n.kind === 'boss');
+    expect(aliens.length).toBe(3);
+    expect(bosses.length).toBe(3);
+    expect(st.cosmos.civs.length).toBe(3);
+    expect(st.cosmos.bosses.length).toBe(3);
+    cm.ensure();
+    expect(st.nodes.filter((n) => n.kind === 'alien').length).toBe(3);
+    const twin = new GameCore(GameCore.newState(41));
+    expect(twin.state.nodes.find((n) => n.id === 'c_glim')!.x).toBe(st.nodes.find((n) => n.id === 'c_glim')!.x);
+    for (const n of [...aliens, ...bosses]) {
+      const near = Math.min(...st.nodes.filter((o) => o !== n).map((o) => Math.hypot(o.x - n.x, o.y - n.y)));
+      expect(near).toBeGreaterThan(60);
+    }
+    // 첫 만남
+    const mossaNode = st.nodes.find((n) => n.civ === 'mossa')!;
+    const c = cm.civ('mossa');
+    expect(c.met).toBe(false);
+    expect(cm.gift('mossa')).toBe(false);
+    const hello = cm.meet(mossaNode);
+    expect(hello.length).toBe(2);
+    expect(c.met).toBe(true);
+    expect(c.deals.length).toBe(3);
+    expect(st.stats.contacts).toBe(1);
+    // 선물 → 관계 상승, 쿨다운
+    const rel0 = c.rel;
+    const min0 = st.resources.minerals;
+    expect(cm.gift('mossa')).toBe(true);
+    expect(c.rel).toBeGreaterThan(rel0);
+    expect(st.resources.minerals).toBeLessThan(min0);
+    expect(cm.gift('mossa')).toBe(false);
+    // 교역
+    const d = c.deals[0];
+    const giveBefore = st.resources[d.give];
+    st.resources[d.get] = 0;
+    const expectGet = cm.dealGet(c, d);
+    expect(cm.trade('mossa', 0)).toBe(true);
+    expect(st.resources[d.give]).toBe(giveBefore - d.giveAmt);
+    expect(st.resources[d.get]).toBe(expectGet);
+    expect(d.left).toBe(1);
+    // 관계가 좋을수록 많이 받음
+    const lo = { ...c, rel: -20 };
+    const hi = { ...c, rel: 80 };
+    expect(cm.dealGet(hi, d)).toBeGreaterThan(cm.dealGet(lo, d));
+    // 조약 — 관계 부족 → 체결 → 보너스 → 관계 악화로 파기
+    c.rel = 20;
+    expect(cm.treatyError(c)).toContain('관계');
+    c.rel = 35;
+    const bio0 = core.mods.res.bio;
+    expect(cm.sign('mossa')).toBe(true);
+    expect(c.treaty).toBe(1);
+    expect(core.mods.res.bio).toBeCloseTo(bio0 + 0.08);
+    cm.addRel(c, -40);
+    expect(c.treaty).toBe(0);
+    expect(core.mods.res.bio).toBeCloseTo(bio0);
+    // 부탁 — 생기고, 들어주면 관계 +10, 놓치면 -6
+    c.rel = 10;
+    c.reqAt = 0;
+    cm.step(0.2, false);
+    expect(c.request).not.toBeNull();
+    const r1 = c.rel;
+    expect(cm.fulfill('mossa')).toBe(true);
+    expect(c.rel).toBeCloseTo(r1 + 10, 0);
+    c.reqAt = 0;
+    cm.step(0.2, false);
+    c.request!.until = st.time - 1;
+    const r2 = c.rel;
+    cm.step(0.2, false);
+    expect(c.request).toBeNull();
+    expect(c.rel).toBeLessThan(r2 - 5);
+
+    // ── 우주 해적
+    const sp = findSpot(core, 'spaceport')!;
+    core.buildings.place('spaceport', sp.x, sp.y, { free: true, instant: true });
+    expect(cm.piratesActive).toBe(true);
+    st.cosmos.raidIn = -1;
+    cm.step(0.2, false);
+    expect(st.cosmos.raidIn).toBe(600 - 60);
+    st.cosmos.raidIn = 0.1;
+    cm.step(0.2, false);
+    const raid = st.cosmos.raid!;
+    expect(raid).toBeTruthy();
+    // 오프라인 동안에는 도착이 미뤄짐
+    const leftBefore = raid.arrive - st.time;
+    core.step(5, true);
+    expect(st.cosmos.raid!.arrive - st.time).toBeCloseTo(leftBefore, 3);
+    // 방어 없이 → 약탈 (최대 12%)
+    const home = core.planets.home();
+    expect(cm.defense(home).total).toBe(0);
+    raid.planet = home.id;
+    const before = { ...st.resources };
+    const lost = cm.resolveRaid(true)!;
+    expect(lost.won).toBe(false);
+    expect(st.stats.raidsLost).toBe(1);
+    for (const k of ['minerals', 'energy', 'alloy'] as const) {
+      expect(st.resources[k]).toBeLessThanOrEqual(before[k]);
+      expect(st.resources[k]).toBeGreaterThanOrEqual(before[k] * 0.88 - 1);
+    }
+    expect(st.cosmos.raid).toBeNull();
+    expect(st.cosmos.raidIn).toBeGreaterThan(0);
+    // 포탑을 짓고 → 막아냄
+    st.techs.push('rocketry', 'planetaryDefense');
+    core.recomputeModifiers();
+    for (let i = 0; i < 2; i++) {
+      const tp = findSpot(core, 'defenseTower')!;
+      core.buildings.place('defenseTower', tp.x, tp.y, { free: true, instant: true });
+    }
+    core.step(0.2);
+    expect(cm.towerPower(home)).toBeGreaterThan(40);
+    st.cosmos.raidIn = 0.1;
+    cm.step(0.2, false);
+    st.cosmos.raid!.planet = home.id;
+    st.cosmos.raid!.power = 20;
+    st.resources.alloy = 0;
+    const won = cm.resolveRaid(true)!;
+    expect(won.won).toBe(true);
+    expect(st.resources.alloy).toBeGreaterThan(0);
+    expect(st.stats.raidsWon).toBe(1);
+    // 공물
+    st.cosmos.raidIn = 0.1;
+    cm.step(0.2, false);
+    st.resources.alloy = 20000;
+    st.resources.energy = 20000;
+    expect(cm.payTribute()).toBe(true);
+    expect(st.cosmos.raid).toBeNull();
+    expect(st.stats.tributes).toBe(1);
+
+    // ── 거대 천체 공략
+    const bnode = st.nodes.find((n) => n.boss === 'frostKing')!;
+    bnode.x = 120;
+    bnode.y = 40;
+    const boss = cm.boss('frostKing');
+    expect(core.exploration.canLaunch(bnode, 'assault')).toContain('탐사');
+    bnode.explored = true;
+    expect(core.exploration.canLaunch(bnode, 'assault')).toContain('전투함');
+    st.ships.push({ id: core.nextId(), type: 'warship', status: 'idle' }, { id: core.nextId(), type: 'scout', status: 'idle' });
+    const exp = core.exploration.launch(bnode.id, 'assault')!;
+    expect(exp).toBeTruthy();
+    expect(exp.fleet!.length).toBe(1);
+    expect(st.ships.every((s) => s.status === 'expedition')).toBe(true);
+    // 진행 중 저장 → 불러오면 함대 상태 유지
+    const mid = SaveManager.parse(SaveManager.serialize(st))!;
+    expect(mid.ships.every((s) => s.status === 'expedition')).toBe(true);
+    for (let i = 0; i < 200 && st.expeditions.length; i++) core.step(1, true);
+    expect(st.expeditions.length).toBe(0);
+    expect(boss.hits).toBe(1);
+    expect(boss.hp).toBeLessThan(boss.max);
+    expect(st.ships.every((s) => s.status === 'idle')).toBe(true);
+    // 회복
+    boss.hp = boss.max / 2;
+    cm.step(60, true);
+    expect(boss.hp).toBeCloseTo(boss.max / 2 + boss.max * 0.03, 0);
+    // 마무리 → 격파 보상과 전리품
+    boss.hp = 1;
+    const gel0 = core.mods.res.gel;
+    core.exploration.launch(bnode.id, 'assault');
+    for (let i = 0; i < 200 && st.expeditions.length; i++) core.step(1, true);
+    expect(boss.defeated).toBe(true);
+    expect(st.stats.bossKills).toBe(1);
+    expect(core.mods.res.gel).toBeCloseTo(gel0 + 0.15);
+    expect(core.exploration.canLaunch(bnode, 'assault')).toContain('쓰러뜨렸');
+
+    // ── 저장/불러오기
+    const c2 = new GameCore(SaveManager.parse(SaveManager.serialize(st))!);
+    expect(c2.cosmos.civ('mossa').met).toBe(true);
+    expect(c2.cosmos.boss('frostKing').defeated).toBe(true);
+    expect(c2.mods.res.gel).toBeCloseTo(core.mods.res.gel);
+    expect(c2.state.nodes.filter((n) => n.kind === 'boss').length).toBe(3);
+    // 은하 모험 이전 세이브
+    const raw = JSON.parse(SaveManager.serialize(GameCore.newState(43)));
+    raw.v = 4;
+    delete raw.state.cosmos;
+    const old = SaveManager.parse(JSON.stringify(raw))!;
+    expect(old.cosmos.civs).toEqual([]);
+    const c3 = new GameCore(old);
+    expect(c3.state.cosmos.civs.length).toBe(3);
+    expect(c3.state.nodes.filter((n) => n.kind === 'alien').length).toBe(3);
+  });
+
   it('rejects corrupted saves gracefully', () => {
     expect(SaveManager.parse('{"format":"buildworld","v":1,"state":{"planets":[]}}')).toBeNull();
     const st = SaveManager.validate({ planets: [{ id: 'home', biome: 'verdant', buildings: [{ id: 1, type: 'nope' }] }], resources: { minerals: 'x', bio: -5 } })!;

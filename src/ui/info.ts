@@ -1,3 +1,4 @@
+import { civCard, bossCard, diploAct } from './diplo';
 import type { UI } from './ui';
 import type { GameCore } from '../core/game';
 import type { GalaxyNode } from '../core/state';
@@ -180,6 +181,12 @@ export class InfoCard {
         const b = BIOMES[n.biome ?? 'verdant'];
         body += `<div class="ds">${esc(b.desc)}</div><div class="ds" style="color:var(--gold)">${esc(b.identity)}</div>`;
         if (!owned) body += `<div class="ds">크기: ${'●'.repeat(n.size)}${'○'.repeat(3 - n.size)}</div>`;
+      } else if (n.kind === 'alien' || n.kind === 'boss') {
+        body += `<div class="ds">${esc(NODE_KIND_DESC[n.kind])}</div>`;
+        const c = core.cosmos.civAt(n.id);
+        const b = core.cosmos.bossAt(n.id);
+        if (c) body += civCard(core, c, true) + `<div class="btnrow"><button class="btn small" data-a="ipanel" data-v="explore:diplo">${ic('galaxy')} 외교 · 교역 열기</button></div>`;
+        if (b) body += bossCard(core, b, n, true);
       } else body += `<div class="ds">${esc(NODE_KIND_DESC[n.kind])}</div>`;
       if (n.natives.length) body += `<div class="ds" style="margin-top:4px">서식 슬라임: ${n.natives.map((s) => (core.state.discovered.includes(s) ? SLIMES[s].name : '???')).join(', ')}</div>`;
       if (n.treasure) body += `<div class="ds" style="color:var(--purple)">✦ 특별한 무언가의 신호가 남아 있어요</div>`;
@@ -201,7 +208,7 @@ export class InfoCard {
     };
     if (!busy && n.kind !== 'home') {
       if (!n.explored) acts.push(launchBtn('explore', `${ic('explore')} 탐사선 보내기`));
-      else if (!owned) {
+      else if (!owned && n.kind !== 'alien' && n.kind !== 'boss') {
         if (n.kind === 'planet' && core.mods.features.has('colonization')) acts.push(launchBtn('colonize', `${ic('planet')} 식민지 건설`, 'gold'));
         acts.push(launchBtn('survey', '재조사', ''));
       }
@@ -344,7 +351,8 @@ export class InfoCard {
         core.galaxy.removeRoute(v);
         break;
       default:
-        return;
+        if (!diploAct(core, app, a, v)) return;
+        if (a === 'cnode') return;
     }
     this.render();
   }

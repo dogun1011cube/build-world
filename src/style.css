@@ -536,3 +536,28 @@ textarea { width: 100%; height: 90px; background: #0a1020; color: var(--ink); bo
 #buildbar .tbar { margin-top: 5px; gap: 4px; }
 #buildbar .tbar .btn { padding: 3px 4px 4px; }
 .tchip { width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; display: block; }
+
+/* ───── 은하 모험: 외교·해적·거대 천체 ───── */
+.pbar.r i { background: linear-gradient(90deg, #c03a4a, #ff7a7a); }
+.pbar.g i { background: linear-gradient(90deg, #4fbf5a, var(--green)); }
+.dchip { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 1px; background: rgba(0, 0, 0, 0.25); margin: 1px 2px 1px 0; font-size: 10px; white-space: nowrap; }
+.dchip .ic { width: 12px; height: 12px; }
+.card.civ { border-left: 3px solid var(--civ, var(--line)); }
+.cport { width: 38px; height: 38px; flex: none; display: grid; place-items: center; background: radial-gradient(circle, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.3)); box-shadow: 0 0 0 1px var(--out); margin-right: 8px; }
+.cport img { width: 32px; height: 32px; image-rendering: pixelated; }
+.cport.unknown { color: var(--purple); font-size: 18px; }
+.relbar { position: relative; height: 6px; margin: 8px 0 3px; background: linear-gradient(90deg, #c03a4a 0%, #ffb347 35%, #5d6f8c 50%, #4fbf5a 65%, #7ff0ff 100%); box-shadow: 0 0 0 1px var(--out); }
+.relbar i { position: absolute; top: -3px; width: 4px; height: 12px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 1px var(--out); }
+.creq { margin-top: 6px; padding: 5px 7px; background: rgba(255, 213, 106, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 213, 106, 0.3); }
+.cdeal { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px dashed var(--line2); }
+.cdeal.off { opacity: 0.5; }
+.card.raid { box-shadow: inset 0 0 0 1px rgba(255, 90, 106, 0.6); background: linear-gradient(180deg, rgba(90, 20, 36, 0.45), transparent 60%); }
+.vs { display: flex; justify-content: space-around; align-items: center; margin: 6px 0 2px; text-align: center; }
+.vs b { font-size: 18px; }
+.vsx { color: var(--dim2); font-size: 11px; }
+.card.boss { border-left: 3px solid var(--boss, var(--line)); }
+.card.boss.dead { opacity: 0.8; }
+.raidchip { padding: 6px 10px 7px; font-size: 11px; line-height: 1.5; cursor: pointer; display: flex; gap: 8px; align-items: flex-start; box-shadow: inset 0 0 0 1px rgba(255, 90, 106, 0.7); animation: raidpulse 1.6s infinite; }
+.raidchip .ic { width: 20px; height: 20px; }
+@keyframes raidpulse { 0%, 100% { background: rgba(60, 14, 26, 0.92); } 50% { background: rgba(110, 24, 40, 0.95); } }
+@media (max-width: 720px) { .raidchip { font-size: 10px; padding: 5px 8px 6px; } }

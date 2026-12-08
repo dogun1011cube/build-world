@@ -9,7 +9,7 @@ import { RESOURCES, fmt, type ResourceId } from '../data/resources';
 import { tierOf } from '../art/buildings';
 import {
   texTile, texCliff, texDeco, texDeposit, texBuilding, texScaffold, texBlades, texRocket, texSlime,
-  texShadow, texHalo, texDot, texIcon, texShip, texOrnament, WATER_FRAMES, type BuildingSprite,
+  texShadow, texHalo, texDot, texIcon, texShip, texOrnament, WATER_FRAMES, texPirate, type BuildingSprite,
 } from './tex';
 import { Fx } from './fx';
 import { WeatherFx } from './weather';
@@ -204,6 +204,7 @@ export class PlanetScene extends Phaser.Scene {
         if (p.planet !== this.planet.id) return;
         this.onTerrain(p.tiles);
       }),
+      ev.on('raid', (r: { phase: string; planet?: string; won?: boolean; ships?: number }) => this.onRaid(r)),
       ev.on('buildingPlaced', (p: { planet: string; building: BuildingInst; moved?: boolean }) => {
         if (p.planet !== this.planet.id) return;
         this.refreshDecos();
@@ -345,6 +346,10 @@ export class PlanetScene extends Phaser.Scene {
     this.cargo?.img.destroy();
     this.cargo = null;
     this.cargoT = 6 + Math.random() * 6;
+    for (const pr of this.pirates) pr.img.destroy();
+    this.pirates = [];
+    this.battle = null;
+    this.beams = [];
     this.buildTerrain();
     this.syncBuildings();
     this.syncSlimes();
@@ -1240,6 +1245,145 @@ export class PlanetScene extends Phaser.Scene {
     this.cargo = { img, t: 0, sx, sy: wv.y - 20, tx, ty, ex, ey: wv.y - 30, res, dropped: false };
   }
 
+
+  // ───────────────────────── 해적 습격 ─────────────────────────
+
+  private pirates: { img: Phaser.GameObjects.Image; ox: number; oy: number; k: number; ph: number; dead: boolean; leave: number }[] = [];
+  private battle: { t: number; won: boolean; fireT: number; killT: number } | null = null;
+  private beams: { x1: number; y1: number; x2: number; y2: number; life: number; max: number; color: number; w: number }[] = [];
+  private gBeam: Phaser.GameObjects.Graphics | null = null;
+
+  private spawnPirates(n: number, arrived: boolean) {
+    for (const pr of this.pirates) pr.img.destroy();
+    this.pirates = [];
+    const wv = this.cameras.main.worldView;
+    for (let i = 0; i < n; i++) {
+      const ox = (i - (n - 1) / 2) * 58 + (Math.random() - 0.5) * 10;
+      const oy = (i % 2) * 22 + (Math.random() - 0.5) * 6;
+      const img = this.add.image(wv.right + 60, wv.y - 30, texPirate()).setDepth(UI - 27).setFlipX(true).setScale(1.6);
+      this.pirates.push({ img, ox, oy, k: arrived ? 1 : -i * 0.12, ph: Math.random() * 6, dead: false, leave: 0 });
+    }
+  }
+
+  private onRaid(r: { phase: string; planet?: string; won?: boolean; ships?: number }) {
+    if (r.phase === 'tribute' && r.planet === this.planet.id) {
+      for (const pr of this.pirates) pr.leave = 0.001;
+      return;
+    }
+    if (r.phase !== 'resolve' || r.planet !== this.planet.id) return;
+    if (this.core.state.settings.reduceMotion) {
+      for (const pr of this.pirates) pr.img.destroy();
+      this.pirates = [];
+      return;
+    }
+    if (!this.pirates.length) this.spawnPirates(r.ships ?? 2, true);
+    for (const pr of this.pirates) pr.k = Math.max(pr.k, 1);
+    this.battle = { t: 0, won: !!r.won, fireT: 0, killT: 1.7 };
+  }
+
+  private beam(x1: number, y1: number, x2: number, y2: number, color: number, w: number, life = 0.16) {
+    this.beams.push({ x1, y1, x2, y2, life, max: life, color, w });
+  }
+
+  private updateRaid(dt: number) {
+    const raid = this.core.state.cosmos.raid;
+    const mine = !!raid && raid.planet === this.planet.id;
+    if (!this.battle) {
+      if (mine && !this.pirates.length && raid!.arrive - this.core.state.time < 70 && !this.core.state.settings.reduceMotion) this.spawnPirates(raid!.ships, false);
+      if (!mine && this.pirates.length && this.pirates.every((p) => !p.leave)) for (const pr of this.pirates) pr.leave = 0.001;
+    }
+    if (!this.pirates.length && !this.beams.length) return;
+    const wv = this.cameras.main.worldView;
+    const hoverY = wv.y + wv.height * 0.2;
+    for (const pr of this.pirates) {
+      if (pr.dead) continue;
+      pr.ph += dt;
+      const tx = wv.centerX + pr.ox;
+      const ty = hoverY + pr.oy + Math.sin(pr.ph * 2) * 2;
+      let x: number;
+      let y: number;
+      if (pr.leave > 0) {
+        pr.leave += dt;
+        const k = Math.pow(Math.min(1, pr.leave / 2.2), 2);
+        x = tx + (wv.x - 80 - tx) * k;
+        y = ty + (wv.y - 60 - ty) * k + Math.sin(k * Math.PI) * 30;
+        pr.img.setFlipX(true);
+      } else {
+        pr.k = Math.min(1, pr.k + dt / 5);
+        const k = 1 - Math.pow(1 - Math.max(0, pr.k), 3);
+        x = wv.right + 60 + (tx - wv.right - 60) * k;
+        y = wv.y - 30 + (ty - wv.y + 30) * k;
+      }
+      pr.img.setPosition(Math.round(x), Math.round(y));
+      if (this.fx.enabled && Math.random() < dt * 10) this.fx.spawn(x + 18, y + 1, texDot('#ff5a5a', 2), { vx: 16, vy: 2, max: 0.35, add: true, depth: UI - 28 });
+    }
+    // 전투
+    const b = this.battle;
+    if (b) {
+      b.t += dt;
+      b.fireT -= dt;
+      const alive = this.pirates.filter((p) => !p.dead && !p.leave);
+      const towers = [...this.views.values()].filter((v) => v.built && v.inst.type === 'defenseTower');
+      if (b.fireT <= 0 && b.t < 3.4 && alive.length) {
+        b.fireT = 0.2;
+        for (const tw of towers) {
+          if (Math.random() < 0.3) continue;
+          const [x0, y0] = this.bTop(tw);
+          const tg = alive[Math.floor(Math.random() * alive.length)];
+          this.beam(x0 + 6, y0 + 4, tg.img.x, tg.img.y, 0x7ff0ff, 2);
+          this.fx.burst(tg.img.x, tg.img.y, '#bff8ff', 4, { speed: 40, up: 0, gravity: 0, add: true, life: 0.3, depth: UI - 26 });
+        }
+        const vs = [...this.views.values()].filter((v) => v.built);
+        for (const pr of alive) {
+          if (Math.random() < 0.6 || !vs.length) continue;
+          const v = vs[Math.floor(Math.random() * vs.length)];
+          const [bx, by] = this.bTop(v);
+          this.beam(pr.img.x - 14, pr.img.y + 4, bx + (Math.random() - 0.5) * 10, by + 10, 0xff5a5a, 1, 0.12);
+          if (Math.random() < 0.5) this.fx.burst(bx, by + 10, '#ffb347', 5, { speed: 50, up: 30, add: true, life: 0.4, depth: UI - 26 });
+        }
+        if (Math.random() < 0.4) this.app.sfx.play('click');
+      }
+      if (b.won && b.t >= b.killT && alive.length) {
+        b.killT = b.t + 0.38;
+        const pr = alive[0];
+        pr.dead = true;
+        this.fx.burst(pr.img.x, pr.img.y, '#ffb347', 22, { speed: 90, up: 10, gravity: 40, add: true, life: 0.8, depth: UI - 26 });
+        this.fx.burst(pr.img.x, pr.img.y, '#ffffff', 8, { speed: 50, up: 0, gravity: 0, add: true, life: 0.4, depth: UI - 26 });
+        this.cameras.main.shake(120, 0.004);
+        this.app.sfx.play('remove');
+        pr.img.destroy();
+      }
+      if (!b.won && b.t > 3.2) {
+        for (const pr of alive) {
+          if (pr.leave) continue;
+          pr.leave = 0.001;
+          this.fx.icon(pr.img.x - 6, pr.img.y + 10, 'crate', UI - 26);
+        }
+      }
+      if (b.t > 5.8) this.battle = null;
+    }
+    this.pirates = this.pirates.filter((p) => {
+      if (p.dead) return false;
+      if (p.leave > 2.3) {
+        p.img.destroy();
+        return false;
+      }
+      return true;
+    });
+    // 레이저
+    if (!this.gBeam) this.gBeam = this.add.graphics().setDepth(UI - 26).setBlendMode(Phaser.BlendModes.ADD);
+    const g = this.gBeam;
+    g.clear();
+    for (const bm of this.beams) {
+      bm.life -= dt;
+      const a = Math.max(0, bm.life / bm.max);
+      g.lineStyle(bm.w + 3, bm.color, 0.25 * a).lineBetween(bm.x1, bm.y1, bm.x2, bm.y2);
+      g.lineStyle(bm.w, bm.color, a).lineBetween(bm.x1, bm.y1, bm.x2, bm.y2);
+      g.lineStyle(1, 0xffffff, a * 0.9).lineBetween(bm.x1, bm.y1, bm.x2, bm.y2);
+    }
+    this.beams = this.beams.filter((bm) => bm.life > 0);
+  }
+
   // ───────────────────────── 업데이트 ─────────────────────────
 
   update(_t: number, dms: number) {
@@ -1290,6 +1434,7 @@ export class PlanetScene extends Phaser.Scene {
     this.updateFragments(dt);
     this.updateRockets(dt);
     this.updateCargo(dt);
+    this.updateRaid(dt);
     this.weatherFx.update(dt);
     this.fx.update(dt);
     this.updateCamera(dt);

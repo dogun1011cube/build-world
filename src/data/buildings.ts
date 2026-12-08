@@ -33,7 +33,7 @@ export type BuildingId =
   | 'windTurbine' | 'researchHut' | 'storehouse' | 'greenhouse' | 'nursery'
   | 'miningFacility' | 'geothermal' | 'factory' | 'warehouse' | 'transitHub' | 'condo'
   | 'researchComplex' | 'biodome' | 'refinery' | 'circuitFab' | 'fusionReactor' | 'arcology'
-  | 'spaceport' | 'commsArray' | 'observatory' | 'orbitalElevator' | 'tradeTerminal'
+  | 'spaceport' | 'commsArray' | 'observatory' | 'orbitalElevator' | 'tradeTerminal' | 'defenseTower'
   | 'exoticCollector' | 'quantumLab' | 'colonyHQ'
   | 'ancientAmplifier' | 'slimeShrine' | 'starForge';
 
@@ -66,7 +66,7 @@ export interface BuildingDef {
   /** 행성당 최대 개수 */
   limit?: number;
   /** 기능 플래그 */
-  feature?: 'nursery' | 'spaceport' | 'comms' | 'observatory' | 'elevator' | 'terminal' | 'hq';
+  feature?: 'nursery' | 'spaceport' | 'comms' | 'observatory' | 'elevator' | 'terminal' | 'hq' | 'defense';
   /** 건설 시간(초) */
   buildTime: number;
   notBuildable?: boolean;
@@ -281,6 +281,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     maxLevel: 3, upgradeScale: 2, levelProd: 1.5, buildTime: 16,
   }),
 
+  defenseTower: B({
+    id: 'defenseTower', name: '방어 포탑', category: 'space', stage: 5, size: 1, tech: 'planetaryDefense', limit: 4, feature: 'defense',
+    desc: '하늘을 겨누는 레이저 포탑. 우주 해적이 습격해 오면 행성을 지켜요. 레벨이 오를수록 강해져요.',
+    cost: { alloy: 320, circuits: 30, minerals: 400 }, costScale: 1.35,
+    consumes: { energy: 1 }, slots: 1, affinity: 'industry',
+    maxLevel: 5, upgradeScale: 1.8, levelProd: 1.4, buildTime: 16,
+  }),
+
   // ───── Stage 6 — 행성간 문명 ─────
   exoticCollector: B({
     id: 'exoticCollector', name: '이색물질 수집기', category: 'industry', stage: 6, size: 1, tech: 'exoticPhysics',
@@ -335,7 +343,7 @@ export const BUILDING_LIST: BuildingDef[] = Object.values(BUILDINGS);
 export const SHRINE_SLIME_BONUS = 0.3;
 
 export interface ShipDef {
-  id: 'scout' | 'freighter' | 'colony' | 'explorer';
+  id: 'scout' | 'freighter' | 'colony' | 'explorer' | 'warship';
   name: string;
   desc: string;
   cost: ResMap;
@@ -349,6 +357,7 @@ export const SHIPS: Record<ShipDef['id'], ShipDef> = {
   scout: { id: 'scout', name: '탐사선', desc: '가볍고 빠른 정찰선. 미지의 좌표를 탐사합니다.', cost: { alloy: 90, circuits: 12, energy: 150 }, speed: 1, luck: 0 },
   freighter: { id: 'freighter', name: '수송선', desc: '행성 간 항로를 운항하며 자원을 실어 나릅니다.', cost: { alloy: 220, circuits: 30, energy: 250 }, speed: 0.8, tech: 'interplanetaryLogistics', luck: 0 },
   colony: { id: 'colony', name: '개척선', desc: '새 행성에 식민지를 세우는 거대한 이주선. 사용하면 사라집니다.', cost: { alloy: 450, circuits: 80, bio: 600, gel: 150 }, speed: 0.7, tech: 'colonization', luck: 0 },
+  warship: { id: 'warship', name: '전투함', desc: '포신을 단 무장 우주선. 거대 천체를 공략하고, 대기 중일 땐 해적 습격 방어에 힘을 보태요.', cost: { alloy: 520, circuits: 70, energy: 700 }, speed: 1.1, tech: 'planetaryDefense', luck: 0 },
   explorer: { id: 'explorer', name: '심우주 탐사선', desc: '워프 엔진을 단 탐사선. 더 빠르고 더 많은 것을 발견합니다.', cost: { alloy: 600, circuits: 120, exotic: 4 }, speed: 2, tech: 'warpTheory', luck: 0.25 },
 };
 

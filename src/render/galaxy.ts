@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import type { App } from '../app';
 import type { GalaxyNode } from '../core/state';
 import { BIOMES } from '../data/planets';
-import { texSphere, texHalo, texAsteroids, texNebula, texAnomaly, texDerelict, texUnknown, texStation, texShip, texDot, texMega, texStar, texIcon } from './tex';
+import { texSphere, texHalo, texAsteroids, texNebula, texAnomaly, texDerelict, texUnknown, texStation, texShip, texDot, texMega, texStar, texIcon, texAlien, texBoss, texPirate } from './tex';
+import { CIVS, BOSSES, PIRATE } from '../data/cosmos';
 import { FONT, Fx } from './fx';
 
 interface NView {
@@ -25,6 +26,9 @@ export class GalaxyScene extends Phaser.Scene {
   private gRoutes!: Phaser.GameObjects.Graphics;
   private gSel!: Phaser.GameObjects.Graphics;
   private ships = new Map<number, Phaser.GameObjects.Image>();
+  private escorts = new Map<number, Phaser.GameObjects.Image[]>();
+  private gHud!: Phaser.GameObjects.Graphics;
+  private pirate: Phaser.GameObjects.Image | null = null;
   private freighters = new Map<string, { img: Phaser.GameObjects.Image; box: Phaser.GameObjects.Image }>();
   private dyson: Phaser.GameObjects.Image | null = null;
   private sun!: Phaser.GameObjects.Image;
@@ -59,6 +63,7 @@ export class GalaxyScene extends Phaser.Scene {
     this.gRange = this.add.graphics().setDepth(1);
     this.gRoutes = this.add.graphics().setDepth(2).setBlendMode(Phaser.BlendModes.ADD);
     this.gSel = this.add.graphics().setDepth(40);
+    this.gHud = this.add.graphics().setDepth(21);
     this.sunHalo = this.add.image(0, 0, texHalo(40, '#ffcf7a', 1)).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.45).setDepth(3).setScale(PX * 1.4);
     this.sun = this.add.image(0, 0, texStar(5, '#ffd56a')).setDepth(4).setScale(PX);
     const ev = this.core.events;
@@ -67,6 +72,8 @@ export class GalaxyScene extends Phaser.Scene {
       ev.on('ships', () => (this.dirty = true)),
       ev.on('planet', () => (this.dirty = true)),
       ev.on('mega', () => (this.dirty = true)),
+      ev.on('cosmos', () => (this.dirty = true)),
+      ev.on('raid', () => (this.dirty = true)),
       ev.on('expeditionDone', (r: { node: GalaxyNode }) => {
         const v = this.views.get(r.node.id);
         if (v && this.app.view === 'galaxy') {
@@ -81,7 +88,8 @@ export class GalaxyScene extends Phaser.Scene {
   }
 
   private sig(n: GalaxyNode) {
-    return [n.explored, n.planetId ?? '', n.station ?? '', this.core.galaxy.inRange(n), this.core.galaxy.visible(n)].join('|');
+    const b = n.boss ? this.core.cosmos.bossAt(n.id)?.defeated : false;
+    return [n.explored, n.planetId ?? '', n.station ?? '', this.core.galaxy.inRange(n), this.core.galaxy.visible(n), b ? 1 : 0].join('|');
   }
 
   private rebuild() {
@@ -114,6 +122,8 @@ export class GalaxyScene extends Phaser.Scene {
       if (!exps.has(id)) {
         img.destroy();
         this.ships.delete(id);
+        for (const x of this.escorts.get(id) ?? []) x.destroy();
+        this.escorts.delete(id);
       }
     }
     for (const e of this.core.state.expeditions) {
@@ -121,6 +131,19 @@ export class GalaxyScene extends Phaser.Scene {
       const ship = this.core.state.ships.find((s) => s.id === e.ship);
       const type = e.kind === 'colonize' ? 'colony' : ship?.type ?? 'scout';
       this.ships.set(e.id, this.add.image(0, 0, texShip(type)).setScale(PX).setDepth(30));
+      // 공략 함대 — 뒤따르는 배들
+      const esc = (e.fleet ?? []).slice(0, 6).map((id) => {
+        const t = this.core.state.ships.find((s) => s.id === id)?.type ?? 'scout';
+        return this.add.image(0, 0, texShip(t)).setScale(PX * 0.8).setDepth(29.8);
+      });
+      if (esc.length) this.escorts.set(e.id, esc);
+    }
+    // 다가오는 해적선
+    const raid = this.core.state.cosmos.raid;
+    if (raid && !this.pirate) this.pirate = this.add.image(0, 0, texPirate()).setScale(PX).setDepth(31);
+    else if (!raid && this.pirate) {
+      this.pirate.destroy();
+      this.pirate = null;
     }
     // 항로 화물선
     const routes = new Set(this.core.state.routes.map((r) => r.id));
@@ -163,7 +186,15 @@ export class GalaxyScene extends Phaser.Scene {
     } else if (n.kind === 'asteroid') key = texAsteroids(Math.abs(n.x));
     else if (n.kind === 'nebula') key = texNebula(Math.abs(n.y), '#b896ff', 56);
     else if (n.kind === 'anomaly') key = texAnomaly(0);
-    else key = texDerelict();
+    else if (n.kind === 'alien' && n.civ) {
+      const c = CIVS[n.civ];
+      key = texAlien(c.biome, c.color, n.civ.length * 13);
+      halo = this.add.image(0, 0, texHalo(24, c.color, 0.8)).setBlendMode(Phaser.BlendModes.ADD).setScale(PX * 1.2).setDepth(7).setAlpha(0.5);
+    } else if (n.kind === 'boss' && n.boss) {
+      const dead = !!this.core.cosmos.bossAt(n.id)?.defeated;
+      key = texBoss(n.boss, dead, 0);
+      if (!dead) halo = this.add.image(0, 0, texHalo(26, BOSSES[n.boss].color, 0.9)).setBlendMode(Phaser.BlendModes.ADD).setScale(PX * 1.3).setDepth(7).setAlpha(0.5);
+    } else key = texDerelict();
     const img = this.add.image(0, 0, key).setScale(!n.explored && !inRange ? PX * 0.75 : PX).setDepth(10);
     if (!inRange && !owned) img.setAlpha(0.55);
     if (haze && !inRange) haze.setScale(PX * 0.75);
@@ -172,7 +203,7 @@ export class GalaxyScene extends Phaser.Scene {
       .text(0, 0, name, {
         fontFamily: FONT,
         fontSize: '11px',
-        color: owned ? '#7ff0ff' : n.explored ? '#e8eef4' : '#a898e8',
+        color: owned ? '#7ff0ff' : n.explored && n.civ ? CIVS[n.civ].color : n.explored && n.boss ? BOSSES[n.boss].color : n.explored ? '#e8eef4' : '#a898e8',
         stroke: '#0b1428',
         strokeThickness: 3,
         resolution: 2,
@@ -238,6 +269,10 @@ export class GalaxyScene extends Phaser.Scene {
         v.img.setAlpha((g.inRange(v.n) ? 0.7 : 0.4) + 0.3 * Math.abs(Math.sin(this.tt * 1.2 + v.ph)));
       }
       if (v.n.kind === 'anomaly' && v.n.explored && !reduce) v.img.setTexture(texAnomaly(Math.floor(this.tt * 6) % 10));
+      if (v.n.kind === 'boss' && v.n.boss && v.n.explored && !reduce) {
+        const b = this.core.cosmos.bossAt(v.n.id);
+        if (b && !b.defeated) v.img.setTexture(texBoss(v.n.boss, false, Math.floor(this.tt * 1.5) % 2));
+      }
       v.label.setPosition(Math.round(x), Math.round(y + v.img.displayHeight / 2 + 2));
       // 범위 밖 미지 노드는 라벨을 숨겨 지도를 깔끔하게 (선택 시 표시)
       v.label.setVisible(v.n.explored || g.inRange(v.n) || this.app.selectedNode === v.n.id);
@@ -301,6 +336,56 @@ export class GalaxyScene extends Phaser.Scene {
         }
       }
     }
+    // 거대 천체 체력 · 문명 관계
+    const hud = this.gHud;
+    hud.clear();
+    for (const v of this.views.values()) {
+      if (!v.n.explored) continue;
+      const lx = v.label.x;
+      const ly = v.label.y + v.label.height + 1;
+      if (v.n.boss) {
+        const b = this.core.cosmos.bossAt(v.n.id);
+        if (!b || b.defeated) continue;
+        const w = 46;
+        hud.fillStyle(0x0b1428, 0.9).fillRect(lx - w / 2 - 1, ly - 1, w + 2, 6);
+        hud.fillStyle(0x3a1420, 1).fillRect(lx - w / 2, ly, w, 4);
+        hud.fillStyle(0xff5a6a, 1).fillRect(lx - w / 2, ly, Math.round(w * (b.hp / b.max)), 4);
+        hud.fillStyle(0xffffff, 0.35).fillRect(lx - w / 2, ly, Math.round(w * (b.hp / b.max)), 1);
+      } else if (v.n.civ) {
+        const c = this.core.cosmos.civAt(v.n.id);
+        if (!c || !c.met) continue;
+        for (let i = 0; i < 3; i++) {
+          const on = i <= c.treaty;
+          hud.fillStyle(on ? 0xffd56a : 0x2d3a50, 1).fillRect(lx - 10 + i * 8, ly, 5, 5);
+        }
+      }
+    }
+    const raid = this.core.state.cosmos.raid;
+    if (this.pirate && raid) {
+      const p = this.core.planets.get(raid.planet);
+      const target = p ? g.node(p.nodeId) : undefined;
+      if (target) {
+        const [tx, ty] = this.sp(target.x, target.y);
+        const t = Math.min(1, Math.max(0, 1 - (raid.arrive - this.core.state.time) / PIRATE.warn));
+        const ang = Math.atan2(target.y, target.x || 1) + 0.5;
+        const far = 1250 * this.k;
+        const sx = Math.cos(ang) * far;
+        const sy = Math.sin(ang) * far * 0.78;
+        const x = sx + (tx - sx) * t;
+        const y = sy + (ty - sy) * t;
+        this.pirate.setPosition(x, y).setRotation(Math.atan2(ty - sy, tx - sx));
+        hud.lineStyle(1, 0xff5a6a, 0.35);
+        const segs = 18;
+        for (let i = 0; i < segs; i += 2) {
+          const a = i / segs;
+          const b = (i + 1) / segs;
+          hud.lineBetween(x + (tx - x) * a, y + (ty - y) * a, x + (tx - x) * b, y + (ty - y) * b);
+        }
+        const pulse = 10 + ((this.tt * 18) % 14);
+        hud.lineStyle(2, 0xff5a6a, 0.8 - (pulse - 10) / 20).strokeCircle(tx, ty, pulse + 10);
+        if (!reduce && Math.random() < dt * 18) this.fx.spawn(x, y, texDot('#ff5a5a', 2), { vx: -Math.cos(this.pirate.rotation) * 18, vy: -Math.sin(this.pirate.rotation) * 18, max: 0.5, add: true, scale: PX });
+      }
+    }
     // 원정 중인 우주선
     const now = this.core.state.time;
     for (const e of this.core.state.expeditions) {
@@ -318,6 +403,17 @@ export class GalaxyScene extends Phaser.Scene {
       const [x, y] = q(t);
       const [x2, y2] = q(Math.min(1, t + 0.01));
       img.setPosition(x, y).setRotation(Math.atan2(y2 - y, x2 - x));
+      const esc = this.escorts.get(e.id);
+      if (esc) {
+        esc.forEach((im, i) => {
+          const u = Math.max(0, t - 0.025 * (Math.floor(i / 2) + 1));
+          const [ex, ey] = q(u);
+          const [ex2, ey2] = q(Math.min(1, u + 0.01));
+          const rot = Math.atan2(ey2 - ey, ex2 - ex);
+          const side = (i % 2 ? 1 : -1) * (8 + Math.floor(i / 2) * 3);
+          im.setPosition(ex - Math.sin(rot) * side, ey + Math.cos(rot) * side).setRotation(rot);
+        });
+      }
       for (let i = 1; i < 14; i++) {
         const u = t + i * 0.035;
         if (u > 1) break;

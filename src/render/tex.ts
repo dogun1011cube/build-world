@@ -3,7 +3,7 @@ import type { PixelCanvas } from '../art/pixel';
 import { drawTile, drawCliff, drawDeco, drawDeposit, drawOrnament, DECO_AX, DECO_AY, DECO_W, DECO_H } from '../art/terrain';
 import { drawBuilding, drawScaffold, drawBlades, drawRocket, type BuildingMeta } from '../art/buildings';
 import { drawSlime, SLIME_AX, SLIME_AY, SLIME_W, SLIME_H } from '../art/slimes';
-import { drawSphere, drawHalo, drawShip, drawStation, drawMega, drawDot, drawShadow, drawTwinkle, drawAsteroids, drawNebula, drawAnomaly, drawDerelict, drawUnknown, drawStar } from '../art/space';
+import { drawSphere, drawHalo, drawShip, drawStation, drawMega, drawDot, drawShadow, drawTwinkle, drawAsteroids, drawNebula, drawAnomaly, drawDerelict, drawUnknown, drawStar, drawAlienWorld, drawBoss, drawPirateShip } from '../art/space';
 import { iconCanvas } from '../art/icons';
 import type { BiomeId, DecoKind, TerrainKind, StationKind } from '../data/planets';
 import type { BuildingId, ShipId } from '../data/buildings';
@@ -172,6 +172,18 @@ export function texNebula(seed: number, hue: string, size = 56): string {
 
 export function texAnomaly(frame: number): string {
   return must(`anomaly:${frame}`, () => drawAnomaly(frame));
+}
+
+export function texAlien(biome: BiomeId, color: string, seed: number): string {
+  return must(`alien:${biome}:${seed}`, () => drawAlienWorld(biome, color, seed));
+}
+
+export function texBoss(id: string, dead: boolean, frame = 0): string {
+  return must(`boss:${id}:${dead ? 1 : 0}:${frame}`, () => drawBoss(id, dead, frame));
+}
+
+export function texPirate(): string {
+  return must('pirate', () => drawPirateShip());
 }
 
 export function texDerelict(): string {

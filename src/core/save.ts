@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, type GameState } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, type GameState, type CosmosState } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -6,6 +6,7 @@ import { SLIMES } from '../data/slimes';
 import { BIOMES, STAGES } from '../data/planets';
 import { TECH_MAP } from '../data/research';
 import { PLANTABLE, ORNAMENTS } from '../data/terra';
+import { CIVS, BOSSES } from '../data/cosmos';
 
 export const SAVE_KEY = 'buildworld.save';
 const BACKUP_KEY = 'buildworld.save.backup';
@@ -150,6 +151,7 @@ export class SaveManager {
       const bm = s.market.boom;
       market.boom = bm && RESOURCE_ORDER.includes(bm.res) ? { res: bm.res, until: num(bm.until, 0) } : null;
     }
+    const cosmos = validCosmos(s.cosmos);
     const st: GameState = {
       version: SAVE_VERSION,
       seed: num(s.seed, 12345) | 0,
@@ -183,13 +185,18 @@ export class SaveManager {
       pendingEvents,
       rules,
       market,
+      cosmos,
     };
+    for (const n of st.nodes) {
+      if (n.civ && !CIVS[n.civ]) delete n.civ;
+      if (n.boss && !BOSSES[n.boss]) delete n.boss;
+    }
     // nextId가 기존 id보다 커야 함
     const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id), ...pendingEvents.map((e) => e.id), ...rules.map((r) => r.id));
     st.nextId = Math.max(st.nextId, maxId + 1);
     for (const d of slimes.map((x: any) => x.species)) if (!st.discovered.includes(d)) st.discovered.push(d);
     // 탐사 중인 우주선 상태 정합성
-    const expShips = new Set(st.expeditions.map((e) => e.ship));
+    const expShips = new Set(st.expeditions.flatMap((e) => [e.ship, ...(Array.isArray(e.fleet) ? e.fleet : [])]));
     const routeShips = new Set(st.routes.map((r) => r.ship));
     for (const sh of st.ships) sh.status = expShips.has(sh.id) ? 'expedition' : routeShips.has(sh.id) ? 'route' : 'idle';
     return st;
@@ -220,4 +227,52 @@ function validEdit(v: string): boolean {
   if (v.startsWith('n:')) return (PLANTABLE as string[]).includes(v.slice(2));
   if (v.startsWith('o:')) return v.slice(2) in ORNAMENTS;
   return false;
+}
+
+function validCosmos(v: any): CosmosState {
+  const out = emptyCosmos();
+  if (!v || typeof v !== 'object') return out;
+  const n = (x: unknown, d: number, lo = -Infinity, hi = Infinity) => (typeof x === 'number' && isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
+  const resMap = (m: any) => {
+    const r: Record<string, number> = {};
+    if (m && typeof m === 'object') for (const k of RESOURCE_ORDER) if (typeof m[k] === 'number' && isFinite(m[k]) && m[k] > 0) r[k] = m[k];
+    return r;
+  };
+  const seen = new Set<string>();
+  for (const c of Array.isArray(v.civs) ? v.civs : []) {
+    if (!c || !CIVS[c.id as keyof typeof CIVS] || seen.has(c.id) || typeof c.node !== 'string') continue;
+    seen.add(c.id);
+    const deals = (Array.isArray(c.deals) ? c.deals : [])
+      .filter((d: any) => d && RESOURCE_ORDER.includes(d.give) && RESOURCE_ORDER.includes(d.get))
+      .slice(0, 3)
+      .map((d: any) => ({ give: d.give, giveAmt: n(d.giveAmt, 1, 1), get: d.get, getBase: n(d.getBase, 1, 0), left: n(d.left, 0, 0, 5) | 0 }));
+    const rq = c.request;
+    out.civs.push({
+      id: c.id,
+      node: c.node,
+      met: !!c.met,
+      rel: n(c.rel, 0, -100, 100),
+      treaty: (n(c.treaty, 0, 0, 2) | 0) as 0 | 1 | 2,
+      deals,
+      dealsAt: n(c.dealsAt, 0),
+      giftAt: n(c.giftAt, 0),
+      request: rq && RESOURCE_ORDER.includes(rq.res) ? { res: rq.res, amt: n(rq.amt, 1, 1), until: n(rq.until, 0), reward: resMap(rq.reward) } : null,
+      reqAt: n(c.reqAt, 0),
+    });
+  }
+  const seenB = new Set<string>();
+  for (const b of Array.isArray(v.bosses) ? v.bosses : []) {
+    if (!b || !BOSSES[b.id as keyof typeof BOSSES] || seenB.has(b.id) || typeof b.node !== 'string') continue;
+    seenB.add(b.id);
+    const max = BOSSES[b.id as keyof typeof BOSSES].hp;
+    out.bosses.push({ id: b.id, node: b.node, hp: n(b.hp, max, 0, max), max, defeated: !!b.defeated, hits: n(b.hits, 0, 0) | 0 });
+  }
+  const r = v.raid;
+  if (r && typeof r.planet === 'string') {
+    out.raid = { planet: r.planet, arrive: n(r.arrive, 0), power: n(r.power, 40, 1), demand: resMap(r.demand), ships: n(r.ships, 1, 1, 6) | 0, gang: typeof r.gang === 'string' ? r.gang : '해적단' };
+  }
+  out.raidIn = n(v.raidIn, -1, -1);
+  out.raids = n(v.raids, 0, 0) | 0;
+  out.last = v.last && typeof v.last.text === 'string' ? { won: !!v.last.won, text: v.last.text, t: n(v.last.t, 0) } : null;
+  return out;
 }

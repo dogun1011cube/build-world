@@ -1,5 +1,5 @@
 import { EventBus, type ToastMsg } from './events';
-import { defaultSettings, emptyResources, emptyMissions, emptyMarket, SAVE_VERSION, type GameState, type PlanetState } from './state';
+import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, SAVE_VERSION, type GameState, type PlanetState } from './state';
 import { PlanetManager, CENTER } from './managers/planet';
 import { BuildingManager } from './managers/buildings';
 import { ResourceManager } from './managers/resources';
@@ -13,6 +13,7 @@ import { MissionManager } from './managers/missions';
 import { MarketManager } from './managers/market';
 import { AutomationManager } from './managers/automation';
 import { TerraManager } from './managers/terra';
+import { CosmosManager } from './managers/cosmos';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -48,6 +49,7 @@ export class GameCore {
   readonly market: MarketManager;
   readonly automation: AutomationManager;
   readonly terra: TerraManager;
+  readonly cosmos: CosmosManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -72,7 +74,9 @@ export class GameCore {
     this.market = new MarketManager(this);
     this.automation = new AutomationManager(this);
     this.terra = new TerraManager(this);
+    this.cosmos = new CosmosManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
+    this.cosmos.ensure();
     this.recomputeModifiers();
     if (this.state.slimes.length === 0 && this.state.time === 0) this.initNewGame();
   }
@@ -130,6 +134,7 @@ export class GameCore {
       pendingEvents: [],
       rules: [],
       market: emptyMarket(),
+      cosmos: emptyCosmos(),
     };
   }
 
@@ -185,6 +190,7 @@ export class GameCore {
     this.life.step(dt, quiet);
     this.automation.step(dt);
     this.market.step(quiet);
+    this.cosmos.step(dt, quiet);
     // 건설 진행
     for (const p of st.planets) {
       for (const b of p.buildings) {

@@ -11,6 +11,7 @@ import { SaveManager } from '../core/save';
 import { accountError } from '../cloud/account';
 import { renderFacilities, type FacTab } from './facilities';
 import { renderMarket, type RuleDraft, type MarketSel } from './economy';
+import { renderDiplo, diploAct } from './diplo';
 import { renderDecor } from './decor';
 import { BEAUTY_TIERS } from '../data/terra';
 import type { ResourceId } from '../data/resources';
@@ -569,9 +570,11 @@ export class Panels {
       this.tabBtn('explore', 'fleet', '함대', core.state.ships.length) +
       this.tabBtn('explore', 'missions', '원정', core.state.expeditions.length) +
       this.tabBtn('explore', 'artifacts', '유물', `${core.state.artifacts.length}/${ARTIFACTS.length}`) +
+      (core.cosmos.unlocked ? this.tabBtn('explore', 'diplo', '외교', core.state.cosmos.raid ? '!' : core.state.cosmos.civs.filter((c) => c.request).length || undefined) : '') +
       (core.state.stage >= 7 || core.state.megas.length ? this.tabBtn('explore', 'megas', '거대 구조물') : '');
     let c = '';
-    if (this.tab.explore === 'missions') c = this.renderMissions();
+    if (this.tab.explore === 'diplo') c = renderDiplo(core);
+    else if (this.tab.explore === 'missions') c = this.renderMissions();
     else if (this.tab.explore === 'artifacts') c = this.renderArtifacts();
     else if (this.tab.explore === 'megas') c = this.renderMegas();
     else c = this.renderFleet();
@@ -1104,6 +1107,10 @@ export class Panels {
         return;
       default:
         void el;
+        if (diploAct(core, app, a, v)) {
+          if (a === 'cnode') this.close();
+          else this.render(false);
+        }
         return;
     }
     this.render(false);

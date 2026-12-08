@@ -1,12 +1,13 @@
-import type { ResourceId } from '../data/resources';
+import type { ResMap, ResourceId } from '../data/resources';
 import type { BuildingId, ShipId } from '../data/buildings';
 import type { SlimeId } from '../data/slimes';
 import type { BiomeId, NodeKind, SpecId, StationKind } from '../data/planets';
 import type { MegaId } from '../data/research';
 import type { Affinity } from '../data/slimes';
 import type { TraitId, WeatherId } from '../data/life';
+import type { BossId, CivId } from '../data/cosmos';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface BuildingInst {
   id: number;
@@ -132,6 +133,9 @@ export interface GalaxyNode {
   natives: SlimeId[];
   /** 아직 남은 특별 보상 */
   treasure: 'artifact' | 'blueprint' | 'slime' | null;
+  /** 외계 문명 / 거대 천체 */
+  civ?: CivId;
+  boss?: BossId;
 }
 
 export interface Ship {
@@ -148,9 +152,69 @@ export interface Expedition {
   from: string;
   start: number;
   duration: number;
-  kind: 'explore' | 'survey' | 'colonize';
+  kind: 'explore' | 'survey' | 'colonize' | 'assault';
   /** 개척선에 탑승한 슬라임 */
   slimes?: number[];
+  /** 공략 함대의 나머지 우주선 */
+  fleet?: number[];
+}
+
+export interface CivDeal {
+  give: ResourceId;
+  giveAmt: number;
+  get: ResourceId;
+  /** 관계 보정 전 받을 양 */
+  getBase: number;
+  left: number;
+}
+
+export interface CivRequest {
+  res: ResourceId;
+  amt: number;
+  until: number;
+  reward: ResMap;
+}
+
+export interface CivState {
+  id: CivId;
+  node: string;
+  met: boolean;
+  /** 관계 -100 ~ 100 */
+  rel: number;
+  treaty: 0 | 1 | 2;
+  deals: CivDeal[];
+  dealsAt: number;
+  giftAt: number;
+  request: CivRequest | null;
+  reqAt: number;
+}
+
+export interface BossState {
+  id: BossId;
+  node: string;
+  hp: number;
+  max: number;
+  defeated: boolean;
+  hits: number;
+}
+
+export interface RaidState {
+  planet: string;
+  arrive: number;
+  power: number;
+  demand: ResMap;
+  ships: number;
+  gang: string;
+}
+
+export interface CosmosState {
+  civs: CivState[];
+  bosses: BossState[];
+  raid: RaidState | null;
+  /** 다음 습격 예고까지 남은 시간(초) — -1이면 아직 해적이 없음 */
+  raidIn: number;
+  raids: number;
+  last: { won: boolean; text: string; t: number } | null;
 }
 
 export interface Route {
@@ -221,6 +285,11 @@ export interface GameState {
   /** 자동화 규칙 */
   rules: AutoRule[];
   market: MarketState;
+  cosmos: CosmosState;
+}
+
+export function emptyCosmos(): CosmosState {
+  return { civs: [], bosses: [], raid: null, raidIn: -1, raids: 0, last: null };
 }
 
 export function emptyMarket(): MarketState {

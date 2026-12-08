@@ -7,6 +7,7 @@ import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime, type ResMap, type Res
 import { STAGES, MEGASTRUCTURES, BIOMES, ARTIFACTS } from '../data/planets';
 import { SLIMES, RARITY_NAMES, RARITY_COLORS, AFFINITY_NAMES, type SlimeId } from '../data/slimes';
 import { BUILDINGS, type BuildingId } from '../data/buildings';
+import { raidChip } from './diplo';
 import { currentObjective } from '../core/objectives';
 import { iconURL, ICON_NAMES } from '../art/icons';
 import { esc, ic, slimeURL, costHTML } from './util';
@@ -56,6 +57,7 @@ export class UI {
         <div class="stagechip frame" data-a="panel" data-v="civ"></div>
         <div class="wxchip frame" data-tip="weather"></div>
         <div class="objective frame" data-a="objective"></div>
+        <div class="raidchip frame" data-a="raid" style="display:none"></div>
       </div>
       <div id="hudRight">
         <div class="viewtoggle frame">
@@ -121,6 +123,13 @@ export class UI {
     ev.on('buildings', () => this.refresh());
     ev.on('slimes', () => this.refresh());
     ev.on('ships', () => this.refresh());
+    ev.on('cosmos', () => this.refresh());
+    ev.on('raid', (r: { phase: string; won?: boolean; power?: number; def?: number; gains?: ResMap; stolen?: ResMap; planet?: string }) => {
+      if (r.phase !== 'resolve') return;
+      // 지금 보고 있는 행성이면 전투 연출을 먼저 보여 줌
+      const watching = this.app.view === 'planet' && r.planet === this.core.planets.active.id && !this.core.state.settings.reduceMotion;
+      setTimeout(() => this.raidModal(r), watching ? 4200 : 200);
+    });
     ev.on('settings', () => this.applySettings());
     this.app.on('view', () => this.refresh());
     this.app.on('mode', () => this.renderBuildbar());
@@ -242,6 +251,10 @@ export class UI {
     const wxHTML = `${ic(night ? 'moon' : 'sun')}<span class="clk">${life.clock()}</span><span class="meta">${life.timeName()}</span>${wx.id !== 'clear' ? `<span class="sep"></span>${ic(wx.icon)}<span>${wx.name}</span>` : ''}`;
     const wel = $('.wxchip', this.root);
     if (wel.innerHTML !== wxHTML) wel.innerHTML = wxHTML;
+    const rel = $('.raidchip', this.root);
+    const rh = raidChip(this.core);
+    rel.style.display = rh ? '' : 'none';
+    if (rh && rel.innerHTML !== rh) rel.innerHTML = rh;
     const obj = currentObjective(this.core);
     const oel = $('.objective', this.root);
     if (!obj) {
@@ -526,6 +539,24 @@ export class UI {
     });
   }
 
+  private raidModal(r: { won?: boolean; power?: number; def?: number; gains?: ResMap; stolen?: ResMap; planet?: string }) {
+    const p = r.planet ? this.core.planets.get(r.planet) : undefined;
+    const chips = (m: ResMap | undefined, sign: string) =>
+      Object.entries(m ?? {})
+        .filter(([, v]) => (v as number) >= 1)
+        .map(([k, v]) => `<span>${ic(k)} ${sign}${fmt(v as number)}</span>`)
+        .join('');
+    const list = r.won ? chips(r.gains, '+') : chips(r.stolen, '-');
+    this.modal({
+      cls: r.won ? 'rays' : '',
+      html: `<h3>${r.won ? 'RAID REPELLED' : 'RAIDED'}</h3><h1>${r.won ? '해적을 물리쳤어요!' : '해적에게 약탈당했어요'}</h1>
+      <p>${esc(p?.name ?? '')} · 방어력 <b style="color:${r.won ? 'var(--green)' : 'var(--red)'}">${r.def}</b> vs 해적 전력 <b>${r.power}</b></p>
+      ${list ? `<div class="costs" style="justify-content:center;font-size:13px;gap:6px 14px">${list}</div>` : ''}
+      <p class="meta">${r.won ? (list ? '노획한 자원을 창고에 넣었어요.' : '창고가 가득 차 노획물은 담지 못했어요.') : '방어 포탑을 늘리고 레벨을 올리거나, 전투함을 대기시켜 두세요. 동맹 문명도 원군을 보내 줘요.'}</p>
+      <div class="btnrow"><button class="btn ${r.won ? 'gold' : 'primary'}" data-a="mclose">확인</button></div>`,
+    });
+  }
+
   private megaModal(id: MegaId) {
     const m = MEGASTRUCTURES[id];
     this.modal({
@@ -684,6 +715,10 @@ export class UI {
         this.panels.toggle(v as PanelId);
         return;
       }
+      case 'raid':
+        this.panels.open('explore');
+        this.panels.act('tab', 'explore:diplo', el);
+        return;
       case 'objective': {
         const menu = el.dataset.v;
         const focus = el.dataset.focus as BuildingId | '';
