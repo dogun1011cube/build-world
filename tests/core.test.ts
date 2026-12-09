@@ -580,6 +580,8 @@ describe('core', () => {
     const fb = core.buildings.place('miningPit', ...Object.values(findSpot(core, 'miningPit')!) as [number, number], { free: true, instant: true })!;
     core.slimes.assign(s.id, fb.id);
     s.mood = 45;
+    // 궂은 날씨는 최저선을 낮추므로(정상 동작) 날씨 영향을 받지 않는 용감한 슬라임으로 확인
+    s.trait = 'brave';
     for (let i = 0; i < 2000; i++) core.step(0.5, true);
     expect(s.mood).toBeGreaterThanOrEqual(40 + core.terra.tierOf(p).floor - 0.01);
     expect(core.terra.tierOf(p).floor).toBeGreaterThan(0);
