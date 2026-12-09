@@ -121,7 +121,8 @@ export type Requirement =
   | { type: 'planets'; n: number }
   | { type: 'routes'; n: number }
   | { type: 'stations'; n: number }
-  | { type: 'building'; id: string; n: number };
+  | { type: 'building'; id: string; n: number }
+  | { type: 'galaxies'; n: number };
 
 export const STAGES: StageDef[] = [
   { level: 1, name: '원시 생태계', desc: '자연 그대로의 작은 세계. 슬라임과 함께 자원을 모으세요.', radius: 4.3, requirements: [], cost: {}, unlocks: '' },
@@ -155,10 +156,15 @@ export const STAGES: StageDef[] = [
     requirements: [{ type: 'tech', id: 'stellarEngineering' }, { type: 'planets', n: 4 }, { type: 'routes', n: 3 }, { type: 'stations', n: 1 }], cost: { exotic: 50, circuits: 1000 },
     unlocks: '다이슨 링 · 궤도 메가시티 · 항성 관문 · 넥서스 코어',
   },
+  {
+    level: 8, name: '은하 연합', desc: '여러 은하가 워프 게이트로 하나가 됩니다. 별들 사이의 연합이 시작돼요.', radius: 9.8,
+    requirements: [{ type: 'tech', id: 'galacticUnion' }, { type: 'galaxies', n: 2 }, { type: 'planets', n: 6 }], cost: { exotic: 400, circuits: 5000, crystal: 3000 },
+    unlocks: '은하 간 항로(워프 게이트 연결) · 모든 생산 +20% · 함선 모듈 칸 +1',
+  },
 ];
 
 // ───────── 은하 ─────────
-export type NodeKind = 'home' | 'planet' | 'asteroid' | 'nebula' | 'anomaly' | 'derelict' | 'alien' | 'boss';
+export type NodeKind = 'home' | 'planet' | 'asteroid' | 'nebula' | 'anomaly' | 'derelict' | 'alien' | 'boss' | 'blackhole' | 'gasgiant' | 'supernova' | 'gate' | 'pirate' | 'comet';
 
 export const NODE_KIND_NAMES: Record<NodeKind, string> = {
   home: '고향 성계',
@@ -169,6 +175,12 @@ export const NODE_KIND_NAMES: Record<NodeKind, string> = {
   derelict: '고대 잔해',
   alien: '외계 문명',
   boss: '거대 천체',
+  blackhole: '블랙홀',
+  gasgiant: '가스 거인',
+  supernova: '초신성 잔해',
+  gate: '워프 게이트',
+  pirate: '해적 기지',
+  comet: '혜성',
 };
 
 export const NODE_KIND_DESC: Record<NodeKind, string> = {
@@ -180,9 +192,15 @@ export const NODE_KIND_DESC: Record<NodeKind, string> = {
   derelict: '사라진 문명의 잔해. 유물과 설계도가 잠들어 있습니다.',
   alien: '다른 슬라임 문명이 사는 별. 선물과 교역으로 친해지면 조약을 맺을 수 있습니다.',
   boss: '거대한 무언가가 도사린 천체. 함대를 여러 번 보내 공략해야 합니다.',
+  blackhole: '빛조차 빠져나오지 못하는 중력 우물. 근처로 가는 원정은 중력 새총으로 25% 빨라지고, 조사하면 이색물질이 나와요.',
+  gasgiant: '거대한 가스 행성. 식민지는 못 세우지만 위성 궤도에 궤도 기지를 지어 에너지와 젤리를 얻을 수 있어요.',
+  supernova: '폭발한 별이 남긴 빛나는 껍질. 크리스탈과 이색물질이 흩어져 있어요.',
+  gate: '다른 은하와 이어진 워프 게이트. 이 은하의 탐사 기지 역할을 해요.',
+  pirate: '해적들이 소행성을 파고 만든 기지. 시간이 지나면 커지고, 클수록 해적 습격이 거세져요. 함대를 보내 무너뜨리세요.',
+  comet: '잠시 은하를 지나가는 혜성. 사라지기 전에 탐사선을 보내면 얼음 속 자원을 얻어요.',
 };
 
-export type StationKind = 'mining' | 'relay' | 'research';
+export type StationKind = 'mining' | 'relay' | 'research' | 'orbital';
 export interface StationDef {
   id: StationKind;
   name: string;
@@ -195,8 +213,9 @@ export interface StationDef {
 
 export const STATIONS: Record<StationKind, StationDef> = {
   mining: { id: 'mining', name: '채굴 정거장', desc: '소행성을 채굴해 광물·합금·이색물질을 보냅니다.', cost: { alloy: 2000, circuits: 200 }, produces: { minerals: 25, alloy: 2, exotic: 0.01 }, allowed: ['asteroid'], range: 80 },
-  relay: { id: 'relay', name: '중계 정거장', desc: '탐사 범위를 넓히고 항로의 중간 기착지가 됩니다.', cost: { alloy: 1500, circuits: 250 }, produces: { research: 3 }, allowed: ['asteroid', 'nebula', 'anomaly', 'derelict'], range: 260 },
-  research: { id: 'research', name: '연구 정거장', desc: '성운과 이상 현상을 연구해 지식과 크리스탈을 보냅니다.', cost: { alloy: 1800, circuits: 300, crystal: 150 }, produces: { research: 20, crystal: 0.4 }, allowed: ['nebula', 'anomaly'], range: 120 },
+  relay: { id: 'relay', name: '중계 정거장', desc: '탐사 범위를 넓히고 항로의 중간 기착지가 됩니다.', cost: { alloy: 1500, circuits: 250 }, produces: { research: 3 }, allowed: ['asteroid', 'nebula', 'anomaly', 'derelict', 'gasgiant', 'supernova'], range: 260 },
+  research: { id: 'research', name: '연구 정거장', desc: '성운·이상 현상·블랙홀·초신성 잔해를 연구해 지식과 크리스탈을 보냅니다.', cost: { alloy: 1800, circuits: 300, crystal: 150 }, produces: { research: 20, crystal: 0.4 }, allowed: ['nebula', 'anomaly', 'blackhole', 'supernova'], range: 120 },
+  orbital: { id: 'orbital', name: '궤도 기지', desc: '가스 거인의 위성 궤도에서 에너지와 젤리를 퍼 올립니다.', cost: { alloy: 2500, circuits: 300 }, produces: { energy: 40, gel: 3, circuits: 0.5 }, allowed: ['gasgiant'], range: 100 },
 };
 
 export interface ArtifactDef {
@@ -204,6 +223,8 @@ export interface ArtifactDef {
   name: string;
   desc: string;
   effect: { type: 'mult'; res: ResourceId | 'all'; value: number } | { type: 'shipSpeed'; value: number } | { type: 'range'; value: number } | { type: 'costReduction'; value: number } | { type: 'hatchLuck'; value: number } | { type: 'slimeBonus'; value: number };
+  /** 테마 은하의 유물 — 무작위 발견에는 나오지 않음 */
+  relic?: boolean;
 }
 
 export const ARTIFACTS: ArtifactDef[] = [
@@ -219,6 +240,12 @@ export const ARTIFACTS: ArtifactDef[] = [
   { id: 'shard', name: '은하핵 파편', desc: '모든 생산 +10%', effect: { type: 'mult', res: 'all', value: 0.1 } },
   { id: 'gear', name: '영구 기어', desc: '합금 생산 +25%', effect: { type: 'mult', res: 'alloy', value: 0.25 } },
   { id: 'prismEye', name: '프리즘의 눈', desc: '크리스탈 생산 +30%', effect: { type: 'mult', res: 'crystal', value: 0.3 } },
+  // 테마 은하 깊은 곳의 유물
+  { id: 'nebulaHeart', name: '성운의 심장', desc: '연구 생산 +25%', effect: { type: 'mult', res: 'research', value: 0.25 }, relic: true },
+  { id: 'frostCore', name: '영원의 서리핵', desc: '크리스탈 생산 +25%', effect: { type: 'mult', res: 'crystal', value: 0.25 }, relic: true },
+  { id: 'voidPearl', name: '공허 진주', desc: '이색물질 생산 +30%', effect: { type: 'mult', res: 'exotic', value: 0.3 }, relic: true },
+  { id: 'emberSeal', name: '불꽃 인장', desc: '모든 생산 +8%', effect: { type: 'mult', res: 'all', value: 0.08 }, relic: true },
+  { id: 'gardenSeed', name: '세계수 씨앗', desc: '슬라임 작업 보너스 +15%', effect: { type: 'slimeBonus', value: 0.15 }, relic: true },
 ];
 
 export interface MegaDef {

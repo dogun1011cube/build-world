@@ -36,6 +36,9 @@ export function currentObjective(core: GameCore): Objective | null {
   if (st.stage >= 5 && core.mods.features.has('colonization') && st.planets.length < 2) return { id: 'colony', text: '개척선을 건조해 탐사한 행성에 식민지를 세우세요', menu: 'explore' };
   if (st.stage >= 6 && core.mods.features.has('routes') && st.routes.length === 0 && st.planets.length >= 2) return { id: 'route', text: '두 행성에 교역 터미널을 짓고 수송선으로 항로를 연결하세요', menu: 'galaxy' };
 
+  if (st.stage >= 7 && core.mods.features.has('warp') && !st.warp.galaxies.length && !st.warp.build) return { id: 'warp', text: '탐사 메뉴의 은하 탭에서 워프 게이트를 지어 새 은하를 여세요', menu: 'explore' };
+  if (st.stage >= 6 && core.frontier.pirateBases().some((n) => n.pirate!.lv >= 3)) return { id: 'pirateBase', text: '해적 기지가 커지고 있어요! 전투함을 모아 공략하세요', menu: 'galaxy' };
+
   // 다음 문명 단계 조건
   const reqs = core.stageRequirements();
   const unmet = reqs.find((r) => !r.done);
@@ -44,6 +47,7 @@ export function currentObjective(core: GameCore): Objective | null {
       const t = TECH_MAP[unmet.req.id];
       return { id: 'tech-' + unmet.req.id, text: `핵심 연구 '${t?.name}'을(를) 향해 연구를 진행하세요`, menu: 'research' };
     }
+    if (unmet.req.type === 'galaxies') return { id: 'req-galaxies', text: `워프 게이트로 새 은하를 여세요 (${Math.floor(unmet.cur)}/${unmet.need})`, menu: 'explore' };
     return { id: 'req-' + unmet.req.type, text: `다음 문명 조건: ${unmet.text} (${Math.floor(unmet.cur)}/${unmet.need})`, menu: 'civ' };
   }
   if (core.nextStage()) {

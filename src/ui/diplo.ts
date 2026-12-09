@@ -6,6 +6,7 @@ import { fmt, fmtTime, type ResMap, type ResourceId } from '../data/resources';
 import { SHIPS } from '../data/buildings';
 import { esc, ic, costHTML, bar, slimeURL } from './util';
 import { resText } from '../core/managers/cosmos';
+import { FRONTIER, GROUPS, WEAPON_BEATS, WEAPON_NAMES, pirateLoot, type Weapon } from '../data/frontier';
 
 const resChip = (r: ResourceId, n: number) => `<span class="dchip">${ic(r)}${fmt(n)}</span>`;
 const mapChips = (m: ResMap) =>
@@ -112,12 +113,46 @@ export function bossCard(core: GameCore, b: BossState, node: GalaxyNode | undefi
     h += `<div class="sect">함대 공격 중</div>${bar((core.state.time - busy.start) / busy.duration)}<div class="meta">도착까지 ${fmtTime(busy.start + busy.duration - core.state.time)}</div>`;
   } else {
     const list = fleet.length ? fleet.map((s) => SHIPS[s.type].name).reduce<Record<string, number>>((a, n) => ((a[n] = (a[n] ?? 0) + 1), a), {}) : {};
-    const dur = fleet.length ? core.exploration.duration(node, fleet.reduce((a, f) => (core.exploration.speedMult(f.type) < core.exploration.speedMult(a.type) ? f : a), fleet[0]).type, 'assault') : 0;
+    void err;
     h += `<div class="kv"><span>${ic('sword')} 공략 함대</span><span>${fleet.length ? Object.entries(list).map(([n, k]) => `${n} ${k}`).join(', ') : '없음'}</span></div>
       <div class="kv"><span>예상 피해</span><span>${power ? `${Math.round(power * 0.85)}~${Math.round(power * 1.2)}` : '—'}</span></div>
-      <div class="btnrow"><button class="btn small ${err ? '' : 'primary'}" data-a="assault" data-v="${node.id}" ${err ? 'disabled' : ''}>${ic('sword')} 함대 출격${!err ? ` · ${fmtTime(dur)}` : ''}</button></div>
-      ${err ? `<div class="ds" style="color:var(--red)">${esc(err)}</div>` : ''}${!core.mods.ships.has('warship') ? `<div class="meta">연구 '행성 방위'로 강력한 전투함을 만들 수 있어요.</div>` : ''}`;
+      ${assaultButtons(core, node)}${!core.mods.ships.has('warship') ? `<div class="meta">연구 '행성 방위'로 강력한 전투함을 만들 수 있어요.</div>` : ''}`;
   }
+  return h + '</div>';
+}
+
+/** 편대별 출격 버튼 — 편대를 짜 두었으면 편대마다 따로 보낼 수 있음 */
+export function assaultButtons(core: GameCore, node: GalaxyNode, vs: Weapon | null = null): string {
+  const ex = core.exploration;
+  const groups = [0, ...Array.from({ length: GROUPS }, (_, i) => i + 1).filter((g) => core.state.ships.some((s) => s.group === g))];
+  let h = '';
+  for (const g of groups) {
+    const fleet = core.cosmos.assaultFleet(g);
+    const err = ex.canLaunch(node, 'assault', g);
+    const power = Math.round(fleet.reduce((a, s) => a + core.fleet.power(s, vs), 0) * core.cosmos.assaultMult());
+    const slow = fleet.length ? fleet.reduce((a, f) => (ex.speedMult(f.type, f) < ex.speedMult(a.type, a) ? f : a), fleet[0]) : null;
+    const dur = slow ? ex.duration(node, slow.type, 'assault', slow) : 0;
+    const label = g ? `${g}편대` : '전체 함대';
+    h += `<div class="row" style="justify-content:space-between;padding:2px 0"><span>${ic('sword')} ${label} <span class="meta">${fleet.length}척 · 전투력 ${fmt(power)}</span></span><button class="btn small ${err ? '' : 'primary'}" data-a="assault" data-v="${node.id}:${g}" ${err ? `disabled title="${esc(err)}"` : ''}>출격${!err ? ` · ${fmtTime(dur)}` : ''}</button></div>`;
+  }
+  const err0 = ex.canLaunch(node, 'assault');
+  if (err0) h += `<div class="ds" style="color:var(--red)">${esc(err0)}</div>`;
+  return h;
+}
+
+/** 해적 기지 카드 */
+export function pirateBaseCard(core: GameCore, node: GalaxyNode): string {
+  const p = node.pirate;
+  if (!p) return '';
+  const busy = core.exploration.busy(node.id);
+  const weak = (Object.keys(WEAPON_BEATS) as Weapon[]).find((w) => WEAPON_BEATS[w] === p.weapon)!;
+  let h = `<div class="card boss" style="--boss:#ff5a5a"><div class="row" style="justify-content:space-between"><div><div class="tt" style="color:#ff7a7a">${esc(node.name)} · Lv.${p.lv}</div><div class="meta">해적 기지 — 내버려 두면 ${Math.round(FRONTIER.pirateGrow / 60)}분마다 커져요 (최대 Lv.${FRONTIER.pirateMaxLv})</div></div></div>
+    <div class="kv"><span>체력</span><span>${fmt(Math.ceil(p.hp))} / ${fmt(p.max)}</span></div>${bar(p.hp / p.max, 'r')}
+    <div class="kv"><span>해적 무기</span><span>${WEAPON_NAMES[p.weapon]} <span class="meta">— ${WEAPON_NAMES[weak]} 함선이 강해요</span></span></div>
+    <div class="ds">격파 보상 ${mapChips(pirateLoot(p.lv, node.g ?? 0))}</div>
+    <div class="meta">해적 기지가 있으면 해적 습격이 거세져요 (지금 +${Math.round((core.frontier.raidMult() - 1) * 100)}%)</div>`;
+  if (busy) h += `<div class="sect">함대 공격 중</div>${bar((core.state.time - busy.start) / busy.duration)}<div class="meta">도착까지 ${fmtTime(busy.start + busy.duration - core.state.time)}</div>`;
+  else h += assaultButtons(core, node, p.weapon);
   return h + '</div>';
 }
 
@@ -158,9 +193,11 @@ export function diploAct(core: GameCore, app: App, a: string, v: string): boolea
     case 'tribute':
       core.cosmos.payTribute();
       return true;
-    case 'assault':
-      core.exploration.launch(v, 'assault');
+    case 'assault': {
+      const [id, g] = v.split(':');
+      core.exploration.launch(id, 'assault', Number(g) || 0);
       return true;
+    }
     case 'cnode':
       app.setView('galaxy');
       app.selectNode(v);

@@ -70,5 +70,12 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'archaeologist', name: '고고학자', desc: '유물 5개 발견하기', cond: { type: 'artifacts', n: 5 }, reward: { exotic: 15 } },
   { id: 'metropolis', name: '대도시', desc: '모든 행성에 건물 50개 짓기', cond: { type: 'buildings', n: 50 }, reward: { alloy: 1500 } },
   { id: 'slimeNation', name: '슬라임 왕국', desc: '슬라임 30마리와 함께하기', cond: { type: 'slimes', n: 30 }, reward: { gel: 3000 } },
+  { id: 'warpFirst', name: '은하 너머로', desc: '워프 게이트로 새 은하 열기', cond: { type: 'stat', key: 'galaxies', n: 1 }, reward: { exotic: 40, research: 8000 }, major: true },
+  { id: 'warpAll', name: '은하 개척자', desc: '새 은하 4개 열기', cond: { type: 'stat', key: 'galaxies', n: 4 }, reward: { exotic: 150 } },
+  { id: 'pirateHunter', name: '해적 사냥꾼', desc: '해적 기지 3곳 무너뜨리기', cond: { type: 'stat', key: 'pirateBases', n: 3 }, reward: { alloy: 5000, circuits: 600 } },
+  { id: 'cometCatcher', name: '혜성 사냥', desc: '사라지기 전에 혜성 탐사하기', cond: { type: 'stat', key: 'cometsCaught', n: 1 }, reward: { gel: 1500, exotic: 10 } },
+  { id: 'relicHunter', name: '은하의 보물', desc: '은하 유물 3개 찾기', cond: { type: 'stat', key: 'relics', n: 3 }, reward: { exotic: 100 }, major: true },
+  { id: 'shipwright', name: '조선소의 장인', desc: '함선 강화 10번 하기', cond: { type: 'stat', key: 'shipUpgrades', n: 10 }, reward: { alloy: 6000 } },
+  { id: 'union', name: '은하 연합', desc: '은하 연합 단계에 도달하기', cond: { type: 'stage', n: 8 }, reward: { exotic: 300 }, major: true },
   { id: 'collectorAll', name: '완벽한 도감', desc: '슬라임 17종 모두 발견하기', cond: { type: 'species', n: 17 }, reward: { exotic: 100 }, major: true },
 ];

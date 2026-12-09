@@ -6,7 +6,7 @@ import type { CloudSync } from './cloud/sync';
 
 export type View = 'planet' | 'galaxy';
 
-export type AppEvent = 'view' | 'mode' | 'select' | 'selectNode' | 'focus' | 'panel' | 'hover' | 'visit';
+export type AppEvent = 'view' | 'mode' | 'select' | 'selectNode' | 'focus' | 'panel' | 'hover' | 'visit' | 'galaxyIdx';
 
 /** 다른 사람의 행성을 구경하는 중 */
 export interface Visit {
@@ -34,6 +34,8 @@ export class App {
   terraTool: string | null = null;
   selected: number | null = null;
   selectedNode: string | null = null;
+  /** 은하 지도에서 보고 있는 은하 (0 = 고향) */
+  galaxyIdx = 0;
   game!: Phaser.Game;
   /** Firebase 로그인·클라우드 저장 */
   cloud!: CloudSync;
@@ -127,6 +129,14 @@ export class App {
   selectNode(id: string | null) {
     this.selectedNode = id;
     this.emit('selectNode', id);
+  }
+
+  /** 은하 지도에서 다른 은하로 넘어감 */
+  setGalaxy(g: number) {
+    if (this.galaxyIdx === g) return;
+    this.galaxyIdx = g;
+    this.selectNode(null);
+    this.emit('galaxyIdx', g);
   }
 
   setView(v: View) {

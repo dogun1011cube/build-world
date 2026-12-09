@@ -122,6 +122,8 @@ function botTick(core: GameCore) {
     }
   }
   if (core.mods.features.has('megastructures')) for (const m of ['dysonRing', 'orbitalMegacity', 'stellarGate', 'nexusCore'] as const) if (!core.galaxy.canStartMega(m)) core.galaxy.startMega(m);
+  // 워프 게이트 — 새 은하
+  if (st.warp.galaxies.length < 2 && !core.warp.canStart() && core.res.canAfford(core.warp.nextCost())) core.warp.start();
   // 업그레이드 (여유 있을 때)
   for (const b of p.buildings) {
     const def = BUILDINGS[b.type];
@@ -133,10 +135,11 @@ function botTick(core: GameCore) {
   // 우주
   if (core.buildings.hasFeature('spaceport')) {
     const spb = core.buildings.hasFeature('spaceport')!;
-    if (st.ships.length >= core.exploration.hangarCap() && core.res.canAfford(core.buildings.upgradeCost(spb))) core.buildings.upgrade(spb.id);
+    if (st.ships.length >= core.exploration.hangarCap() - 1 && core.res.canAfford(core.buildings.upgradeCost(spb))) core.buildings.upgrade(spb.id);
     if (st.ships.filter((s) => s.type === 'scout').length < 2) core.exploration.buildShip('scout');
-    if (core.mods.ships.has('colony') && !st.ships.some((s) => s.type === 'colony') && st.planets.length < 5) core.exploration.buildShip('colony');
-    if (core.mods.ships.has('freighter') && core.exploration.idleShips('freighter').length < 1) core.exploration.buildShip('freighter');
+    if (core.mods.ships.has('colony') && !st.ships.some((s) => s.type === 'colony') && st.planets.length < (st.stage >= 7 ? 7 : 5)) core.exploration.buildShip('colony');
+    // 개척선 자리는 남겨 둠
+    if (core.mods.ships.has('freighter') && core.exploration.idleShips('freighter').length < 1 && st.ships.length < core.exploration.hangarCap() - 1) core.exploration.buildShip('freighter');
     for (const n of st.nodes) {
       if (n.kind === 'home') continue;
       if (!n.explored && !core.exploration.canLaunch(n, 'explore')) core.exploration.launch(n.id, 'explore');
@@ -971,7 +974,7 @@ describe('core', () => {
     let t = 0;
     const tTick = 2;
     const limit = 10 * 3600;
-    while (t < limit && !core.galaxy.megaDone('nexusCore')) {
+    while (t < limit && !(core.galaxy.megaDone('nexusCore') && core.state.stage >= STAGES.length)) {
       // 사람 플레이어처럼 초반엔 직접 채집
       if (core.state.stage <= 2) {
         const p = core.planets.active;
@@ -990,9 +993,10 @@ describe('core', () => {
       for (const m of core.state.megas) if (m.done && !stageTimes[m.id as any]) (stageTimes as any)[m.id] = t;
     }
     const mins = Object.fromEntries(Object.entries(stageTimes).map(([k, v]) => [k, Math.round(v / 60)]));
-    console.log('stage reached at (min):', mins, 'megas', JSON.stringify(core.state.megas), 'routes', core.state.routes.length, 'stations', core.galaxy.stationCount(), 'final stage', core.state.stage, 'buildings', core.buildings.totalCount(), 'slimes', core.state.slimes.length, 'planets', core.state.planets.length);
+    console.log('stage reached at (min):', mins, 'megas', JSON.stringify(core.state.megas), 'routes', core.state.routes.length, 'stations', core.galaxy.stationCount(), 'final stage', core.state.stage, 'galaxies', core.warp.count(), 'buildings', core.buildings.totalCount(), 'slimes', core.state.slimes.length, 'planets', core.state.planets.length);
     const counts: Record<string, number> = {}; for (const pl of core.state.planets) for (const b of pl.buildings) counts[b.type] = (counts[b.type] ?? 0) + 1; console.log('counts', JSON.stringify(counts), 'techs', core.state.techs.join(','), 'species', core.state.discovered.join(','), 'rates', JSON.stringify(core.res.rates), 'caps', JSON.stringify(core.res.caps()));
     console.log('resources', Object.fromEntries(Object.entries(core.state.resources).map(([k, v]) => [k, Math.round(v)])));
+    if (core.state.stage < STAGES.length) console.log('STUCK', JSON.stringify(core.stageRequirements().map((r) => [r.text, r.cur, r.need])), 'cost', JSON.stringify(core.nextStage()?.cost), 'caps', JSON.stringify(core.res.caps()), 'warp', JSON.stringify(core.state.warp), 'ships', JSON.stringify(core.state.ships.map((x) => x.type + ':' + x.status)), 'hangar', core.exploration.hangarCap(), 'techs?', core.research.has('galacticUnion'), core.research.has('warpGates'));
     expect(core.state.stage).toBe(STAGES.length);
     expect(core.galaxy.megaDone('nexusCore')).toBe(true);
   }, 120000);

@@ -3,7 +3,7 @@ import type { PixelCanvas } from '../art/pixel';
 import { drawTile, drawCliff, drawDeco, drawDeposit, drawOrnament, DECO_AX, DECO_AY, DECO_W, DECO_H } from '../art/terrain';
 import { drawBuilding, drawScaffold, drawBlades, drawRocket, type BuildingMeta } from '../art/buildings';
 import { drawSlime, SLIME_AX, SLIME_AY, SLIME_W, SLIME_H } from '../art/slimes';
-import { drawSphere, drawHalo, drawShip, drawStation, drawMega, drawDot, drawShadow, drawTwinkle, drawAsteroids, drawNebula, drawAnomaly, drawDerelict, drawUnknown, drawStar, drawAlienWorld, drawBoss, drawPirateShip } from '../art/space';
+import { drawSphere, drawHalo, drawShip, drawStation, drawMega, drawDot, drawShadow, drawTwinkle, drawAsteroids, drawNebula, drawAnomaly, drawDerelict, drawUnknown, drawStar, drawAlienWorld, drawBoss, drawPirateShip, drawBlackHole, drawGasGiant, drawSupernova, drawGate, drawPirateBase, drawComet } from '../art/space';
 import { iconCanvas } from '../art/icons';
 import type { BiomeId, DecoKind, TerrainKind, StationKind } from '../data/planets';
 import type { BuildingId, ShipId } from '../data/buildings';
@@ -184,6 +184,30 @@ export function texBoss(id: string, dead: boolean, frame = 0): string {
 
 export function texPirate(): string {
   return must('pirate', () => drawPirateShip());
+}
+
+export function texBlackHole(frame: number): string {
+  return must(`blackhole:${frame}`, () => drawBlackHole(frame));
+}
+
+export function texGasGiant(seed: number, hue: string): string {
+  return must(`gasgiant:${seed % 3}:${hue}`, () => drawGasGiant(seed % 3, hue));
+}
+
+export function texSupernova(seed: number): string {
+  return must(`supernova:${seed % 3}`, () => drawSupernova(seed % 3));
+}
+
+export function texGate(color: string): string {
+  return must(`gate:${color}`, () => drawGate(color));
+}
+
+export function texPirateBase(lv: number): string {
+  return must(`pbase:${lv}`, () => drawPirateBase(lv));
+}
+
+export function texComet(): string {
+  return must('comet', () => drawComet());
 }
 
 export function texDerelict(): string {

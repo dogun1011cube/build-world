@@ -5,13 +5,14 @@ import { ARTIFACTS, BIOMES, NODE_KIND_NAMES } from '../../data/planets';
 import type { ResMap, ResourceId } from '../../data/resources';
 import { SLIMES, type SlimeId } from '../../data/slimes';
 import { slimeContribution } from './resources';
+import { FRONTIER, THEMES, WARP } from '../../data/frontier';
 
 export interface ExpeditionReport {
   node: GalaxyNode;
   kind: Expedition['kind'];
   first: boolean;
-  /** 거대 천체 공략 결과 */
-  assault?: { dmg: number; killed: boolean };
+  /** 거대 천체·해적 기지 공략 결과 */
+  assault?: { dmg: number; killed: boolean; pirate?: boolean };
   gains: ResMap;
   slime?: SlimeId;
   slimeLost?: boolean;
@@ -80,20 +81,34 @@ export class ExplorationManager {
     return this.core.state.ships.filter((s) => s.status === 'idle' && (!type || s.type === type));
   }
 
-  speedMult(type: ShipId): number {
-    let m = SHIPS[type].speed * (1 + this.core.mods.shipSpeed);
+  speedMult(type: ShipId, ship?: Ship): number {
+    let m = SHIPS[type].speed * (1 + this.core.mods.shipSpeed + (ship ? this.core.fleet.stats(ship).speed : 0));
     if (this.core.state.planets.some((p) => p.spec === 'shipyard')) m *= 1.2;
     m *= 1 + this.core.buildings.allOf('comms').length * 0.1;
     if (this.core.buildings.hasFeature('elevator')) m *= 1.15;
     return m;
   }
 
-  duration(node: GalaxyNode, type: ShipId, kind: Expedition['kind']): number {
+  duration(node: GalaxyNode, type: ShipId, kind: Expedition['kind'], ship?: Ship): number {
     if (this.core.galaxy.megaDone('stellarGate')) return 3;
     const from = this.core.galaxy.nearestOwned(node);
     const d = Math.hypot(from.x - node.x, from.y - node.y);
-    const base = (20 + d * 0.11) * (kind === 'colonize' ? 1.5 : kind === 'survey' ? 0.8 : kind === 'assault' ? 1.2 : 1);
-    return Math.max(5, base / this.speedMult(type));
+    let base = (20 + d * 0.11) * (kind === 'colonize' ? 1.5 : kind === 'survey' ? 0.8 : kind === 'assault' ? 1.2 : 1);
+    if (this.slingshot(node, from)) base *= FRONTIER.slingshot;
+    // 다른 은하로 가려면 워프 게이트를 지나야 함
+    if (node.g) base += WARP.hop;
+    return Math.max(5, base / this.speedMult(type, ship));
+  }
+
+  /** 근처의 탐사한 블랙홀이 중력으로 우주선을 밀어 줌 */
+  slingshot(node: GalaxyNode, from?: GalaxyNode): GalaxyNode | null {
+    const g = node.g ?? 0;
+    for (const b of this.core.state.nodes) {
+      if (b.kind !== 'blackhole' || !b.explored || (b.g ?? 0) !== g || b === node) continue;
+      if (Math.hypot(b.x - node.x, b.y - node.y) <= FRONTIER.slingRange) return b;
+      if (from && Math.hypot(b.x - from.x, b.y - from.y) <= FRONTIER.slingRange) return b;
+    }
+    return null;
   }
 
   /** 탐사 행운 — 천문대, 우주항·천문대의 탐사 슬라임 */
@@ -118,17 +133,19 @@ export class ExplorationManager {
     return this.core.state.expeditions.find((e) => e.node === nodeId);
   }
 
-  pickShip(kind: Expedition['kind']): Ship | undefined {
+  pickShip(kind: Expedition['kind'], group = 0): Ship | undefined {
     if (kind === 'colonize') return this.idleShips('colony')[0];
-    if (kind === 'assault') return this.core.cosmos.assaultFleet()[0];
+    if (kind === 'assault') return this.core.cosmos.assaultFleet(group)[0];
     const ex = this.idleShips('explorer');
     return ex[0] ?? this.idleShips('scout')[0];
   }
 
-  canLaunch(node: GalaxyNode, kind: Expedition['kind']): string | null {
+  canLaunch(node: GalaxyNode, kind: Expedition['kind'], group = 0): string | null {
     if (!this.core.mods.features.has('expeditions')) return "연구 '로켓 공학' 필요";
     if (!this.core.buildings.hasFeature('spaceport')) return '우주항이 필요해요';
     if (node.kind === 'home') return '고향 성계예요';
+    if (node.kind === 'gate') return '워프 게이트예요';
+    if (node.pirate && kind !== 'assault') return '해적 기지예요 — 전투함을 보내 공략하세요';
     if (this.busy(node.id)) return '이미 우주선이 향하고 있어요';
     if (!this.core.galaxy.inRange(node)) return '탐사 범위 밖이에요 (통신탑·정거장으로 범위 확장)';
     if (kind === 'colonize') {
@@ -136,15 +153,16 @@ export class ExplorationManager {
       if (node.kind !== 'planet') return '행성에만 식민지를 세울 수 있어요';
       if (!node.explored) return '먼저 탐사해야 해요';
       if (node.planetId) return '이미 식민지가 있어요';
+      if (node.expires) return '혜성에는 식민지를 세울 수 없어요';
       if (!this.idleShips('colony').length) return '대기 중인 개척선이 필요해요';
       return null;
     }
     if (kind === 'assault') {
       const b = this.core.cosmos.bossAt(node.id);
-      if (!b) return '공략할 수 있는 곳이 아니에요';
+      if (!b && !node.pirate) return '공략할 수 있는 곳이 아니에요';
       if (!node.explored) return '먼저 탐사해야 해요';
-      if (b.defeated) return '이미 쓰러뜨렸어요';
-      if (!this.pickShip('assault')) return '대기 중인 탐사선·전투함이 필요해요';
+      if (b?.defeated) return '이미 쓰러뜨렸어요';
+      if (!this.pickShip('assault', group)) return group ? `${group}편대에 대기 중인 전투함이 없어요` : '대기 중인 탐사선·전투함이 필요해요';
       return null;
     }
     if (kind === 'survey' && (node.kind === 'alien' || node.kind === 'boss')) return '이곳은 재조사할 수 없어요';
@@ -153,27 +171,27 @@ export class ExplorationManager {
     return null;
   }
 
-  launch(nodeId: string, kind: Expedition['kind']): Expedition | null {
+  launch(nodeId: string, kind: Expedition['kind'], group = 0): Expedition | null {
     const node = this.core.galaxy.node(nodeId);
     if (!node) return null;
-    const err = this.canLaunch(node, kind);
+    const err = this.canLaunch(node, kind, group);
     if (err) {
       this.core.toast({ text: err, kind: 'warn' });
       return null;
     }
-    const fleet = kind === 'assault' ? this.core.cosmos.assaultFleet() : [this.pickShip(kind)!];
+    const fleet = kind === 'assault' ? this.core.cosmos.assaultFleet(group) : [this.pickShip(kind)!];
     const ship = fleet[0];
     for (const f of fleet) f.status = 'expedition';
     const from = this.core.galaxy.nearestOwned(node);
     // 함대는 가장 느린 배에 맞춰 움직임
-    const slow = fleet.reduce((a, f) => (this.speedMult(f.type) < this.speedMult(a.type) ? f : a), ship);
+    const slow = fleet.reduce((a, f) => (this.speedMult(f.type, f) < this.speedMult(a.type, a) ? f : a), ship);
     const exp: Expedition = {
       id: this.core.nextId(),
       ship: ship.id,
       node: node.id,
       from: from.id,
       start: this.core.state.time,
-      duration: this.duration(node, slow.type, kind),
+      duration: this.duration(node, slow.type, kind, slow),
       kind,
     };
     if (fleet.length > 1) exp.fleet = fleet.slice(1).map((f) => f.id);
@@ -205,15 +223,17 @@ export class ExplorationManager {
     if (e.kind === 'assault') {
       if (ship) ship.status = 'idle';
       for (const f of fleet) f.status = 'idle';
-      const r = this.core.cosmos.resolveAssault(node, ship ? [ship, ...fleet] : fleet);
+      const ships = ship ? [ship, ...fleet] : fleet;
+      const r = node.pirate ? this.core.frontier.resolvePirateAssault(node, ships) : this.core.cosmos.resolveAssault(node, ships);
       if (r) {
         report.text.push(...r.text);
         report.gains = r.gains;
-        report.assault = { dmg: r.dmg, killed: r.killed };
+        report.assault = { dmg: r.dmg, killed: r.killed, pirate: 'pirate' in r };
       }
     } else if (e.kind === 'colonize') {
       if (ship) st.ships = st.ships.filter((s) => s !== ship);
       if (!node.planetId) {
+        if (node.claim) this.core.frontier.trespass(node, FRONTIER.claimPenalty);
         const p = this.core.galaxy.createColony(node);
         report.colony = p.id;
         report.text.push(`${BIOMES[p.biome].name} '${p.name}'에 식민지를 세웠어요!`);
@@ -222,10 +242,10 @@ export class ExplorationManager {
     } else {
       if (ship) ship.status = 'idle';
       const first = e.kind === 'explore' && !node.explored;
-      this.rollLoot(node, first, report, ship?.type === 'explorer' ? 0.25 : 0);
+      this.rollLoot(node, first, report, (ship?.type === 'explorer' ? 0.25 : 0) + (ship ? this.core.fleet.stats(ship).luck : 0));
       if (first && node.kind === 'alien') report.text.push(...this.core.cosmos.meet(node));
       if (first && node.kind === 'boss' && node.boss) report.text.push('거대한 그림자가 꿈틀거려요… 함대를 보내 공략할 수 있어요.');
-      if (node.kind !== 'alien' && node.kind !== 'boss') this.core.life.maybeEvent(node.id, node.ring);
+      if (node.kind !== 'alien' && node.kind !== 'boss' && node.kind !== 'comet') this.core.life.maybeEvent(node.id, node.ring);
     }
     this.core.events.emit('expeditionDone', report);
     this.core.events.emit('ships');
@@ -277,12 +297,34 @@ export class ExplorationManager {
         add('circuits', 30 * ring * k * rnd(0.8, 1.3));
         add('alloy', 120 * ring * k);
         break;
+      case 'blackhole':
+        add('exotic', 6 * ring * k * rnd(0.8, 1.4));
+        add('research', 700 * ring * k * rnd(0.8, 1.2));
+        if (first) report.text.push('블랙홀의 중력이 근처를 지나는 우주선을 더 빠르게 밀어 줘요!');
+        break;
+      case 'gasgiant':
+        add('energy', 600 * ring * k * rnd(0.8, 1.3));
+        add('gel', 60 * ring * k * rnd(0.8, 1.3));
+        if (first) report.text.push('궤도 정거장을 지으면 에너지와 젤리를 계속 퍼 올릴 수 있어요.');
+        break;
+      case 'supernova':
+        add('crystal', 60 * ring * k * rnd(0.8, 1.3));
+        add('exotic', 4 * ring * k * rnd(0.7, 1.4));
+        add('research', 400 * ring * k);
+        break;
+      case 'comet':
+        add('gel', 120 * ring * k * rnd(0.8, 1.3));
+        add('exotic', 3 * ring * k * rnd(0.8, 1.5));
+        add('research', 500 * ring * k);
+        if (first) this.core.state.stats.cometsCaught = (this.core.state.stats.cometsCaught ?? 0) + 1;
+        break;
     }
     // 특별 보상
     if (node.treasure && (first || Math.random() < 0.25 + luck * 0.2)) {
       const t = node.treasure;
       node.treasure = null;
       if (t === 'artifact') this.giveArtifact(report);
+      else if (t === 'relic') this.giveRelic(node, report) || this.giveArtifact(report);
       else if (t === 'blueprint') this.giveBlueprint(report) || this.giveArtifact(report);
       else if (t === 'slime') this.giveSlime(node, report);
     } else if (!first && Math.random() < 0.08 + luck * 0.15) {
@@ -295,7 +337,7 @@ export class ExplorationManager {
 
   /** 아직 없는 유물 하나를 줌 — 이름 반환, 모두 모았으면 null */
   grantArtifact(): string | null {
-    const free = ARTIFACTS.filter((a) => !this.core.state.artifacts.includes(a.id));
+    const free = ARTIFACTS.filter((a) => !a.relic && !this.core.state.artifacts.includes(a.id));
     if (!free.length) return null;
     const a = free[Math.floor(Math.random() * free.length)];
     this.core.state.artifacts.push(a.id);
@@ -303,8 +345,21 @@ export class ExplorationManager {
     return a.id;
   }
 
+  /** 테마 은하 깊은 곳의 유물 */
+  private giveRelic(node: GalaxyNode, report: ExpeditionReport): boolean {
+    const id = THEMES[this.core.warp.theme(node.g ?? 0).id].relic;
+    const a = ARTIFACTS.find((x) => x.id === id);
+    if (!a || this.core.state.artifacts.includes(a.id)) return false;
+    this.core.state.artifacts.push(a.id);
+    this.core.state.stats.relics = (this.core.state.stats.relics ?? 0) + 1;
+    this.core.recomputeModifiers();
+    report.artifact = a.id;
+    report.text.push(`은하의 유물 발견: ${a.name} — ${a.desc}`);
+    return true;
+  }
+
   private giveArtifact(report: ExpeditionReport): boolean {
-    const free = ARTIFACTS.filter((a) => !this.core.state.artifacts.includes(a.id));
+    const free = ARTIFACTS.filter((a) => !a.relic && !this.core.state.artifacts.includes(a.id));
     if (!free.length) {
       report.gains.exotic = (report.gains.exotic ?? 0) + 10;
       this.core.res.add({ exotic: 10 });

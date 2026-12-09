@@ -1,4 +1,6 @@
-import { civCard, bossCard, diploAct } from './diplo';
+import { civCard, bossCard, diploAct, pirateBaseCard } from './diplo';
+import { CIVS } from '../data/cosmos';
+import { FRONTIER, THEMES } from '../data/frontier';
 import type { UI } from './ui';
 import type { GameCore } from '../core/game';
 import type { GalaxyNode } from '../core/state';
@@ -168,13 +170,24 @@ export class InfoCard {
     const n = g.node(id);
     if (!n) return '';
     const owned = !!n.planetId;
-    const kind = n.explored ? (n.kind === 'planet' || n.kind === 'home' ? BIOMES[n.biome ?? 'verdant'].name : NODE_KIND_NAMES[n.kind]) : '미확인';
+    const kind = n.explored || n.kind === 'comet' ? (n.kind === 'planet' || n.kind === 'home' ? BIOMES[n.biome ?? 'verdant'].name : NODE_KIND_NAMES[n.kind]) : '미확인';
+    const theme = core.warp.theme(n.g ?? 0);
     const inRange = g.inRange(n);
     const d = g.distToOwned(n);
     const thumb = n.explored && (n.kind === 'planet' || n.kind === 'home') ? `<img src="${planetURL(n.biome ?? 'verdant', 9, Math.abs(n.x * 7 + n.y) % 97, 2)}" width="44" height="44" alt="">` : ic(n.explored ? 'galaxy' : 'star', 'ic2');
-    const head = `<div class="phead"><h2>${thumb}<span>${esc(n.explored ? n.name : '미지의 신호')}<div class="meta">${kind}${owned ? ' · 우리 행성' : ''}</div></span></h2><button class="pclose" data-a="nclose">✕</button></div>`;
+    const head = `<div class="phead"><h2>${thumb}<span>${esc(n.explored || n.kind === 'comet' ? n.name : '미지의 신호')}<div class="meta">${kind}${owned ? ' · 우리 행성' : ''}${n.g ? ` · <span style="color:${theme.color}">${esc(core.warp.name(n.g))}</span>` : ''}</div></span></h2><button class="pclose" data-a="nclose">✕</button></div>`;
     let body = '';
-    if (!n.explored) {
+    if (n.g && n.kind !== 'gate' && theme.res.length) body += `<div class="ds" style="color:${theme.color}">${esc(theme.name)} — 이곳의 식민지·정거장은 ${theme.res.map((r) => RESOURCES[r].name).join('·')} 생산 +${Math.round(50)}%</div>`;
+    if (n.expires) body += `<div class="ds" style="color:var(--cyan)">${ic('star')} ${fmtTime(Math.max(0, n.expires - core.state.time))} 뒤에 멀리 사라져요</div>`;
+    if (n.claim) body += `<div class="ds" style="color:${CIVS[n.claim].color}">${esc(CIVS[n.claim].name)}이(가) 자기 영역이라고 선언한 곳이에요. 식민지를 세우면 관계 ${FRONTIER.claimPenalty}, 정거장은 -10 (조약을 맺으면 영역 다툼이 멈춰요)</div>`;
+    if (n.kind === 'gate') {
+      body += `<div class="ds">${esc(NODE_KIND_DESC.gate)}</div><div class="ds" style="color:${theme.color}">${esc(theme.desc)}</div>`;
+      body += `<div class="ds">유물: ${core.state.artifacts.includes(theme.relic) ? '찾았어요 ✓' : '이 은하 가장 먼 곳에 잠들어 있어요'}</div>`;
+      body += `<div class="btnrow"><button class="btn small primary" data-a="ngal" data-v="0">${ic('galaxy')} 고향 은하로</button>${core.state.warp.galaxies.filter((w) => w.g !== n.g).map((w) => `<button class="btn small" data-a="ngal" data-v="${w.g}">${esc(w.name)}</button>`).join('')}</div>`;
+      void THEMES;
+    } else if (n.pirate) {
+      body += `<div class="ds">${esc(NODE_KIND_DESC.pirate)}</div>` + pirateBaseCard(core, n);
+    } else if (!n.explored) {
       body += `<div class="ds">정체를 알 수 없는 신호가 감지되었어요. 탐사선을 보내 확인해 보세요.</div>`;
     } else {
       if (n.kind === 'planet' || n.kind === 'home') {
@@ -192,7 +205,8 @@ export class InfoCard {
       if (n.treasure) body += `<div class="ds" style="color:var(--purple)">✦ 특별한 무언가의 신호가 남아 있어요</div>`;
       if (n.surveys) body += `<div class="meta">재조사 ${n.surveys}회</div>`;
     }
-    if (!owned && !n.station) body += `<div class="kv"><span>탐사 범위</span><span style="color:${inRange ? 'var(--green)' : 'var(--red)'}">${inRange ? '범위 안' : `범위 밖 (${Math.ceil(d.d)} 부족)`}</span></div>`;
+    if (n.explored && n.kind === 'blackhole') body += `<div class="ds" style="color:var(--gold)">근처 ${FRONTIER.slingRange} 거리 안을 오가는 원정은 ${Math.round((1 - FRONTIER.slingshot) * 100)}% 빨라져요</div>`;
+    if (!owned && !n.station && n.kind !== 'gate') body += `<div class="kv"><span>탐사 범위</span><span style="color:${inRange ? 'var(--green)' : 'var(--red)'}">${inRange ? '범위 안' : `범위 밖 (${Math.ceil(d.d)} 부족)`}</span></div>`;
     if (n.station) body += `<div class="card"><div class="tt">${esc(STATIONS[n.station].name)}</div><div class="ds">${esc(STATIONS[n.station].desc)}</div><div>${rateHTML(STATIONS[n.station].produces, 'prod')}</div></div>`;
     const busy = ex.busy(n.id);
     if (busy) {
@@ -208,7 +222,7 @@ export class InfoCard {
     };
     if (!busy && n.kind !== 'home') {
       if (!n.explored) acts.push(launchBtn('explore', `${ic('explore')} 탐사선 보내기`));
-      else if (!owned && n.kind !== 'alien' && n.kind !== 'boss') {
+      else if (!owned && n.kind !== 'alien' && n.kind !== 'boss' && n.kind !== 'gate' && !n.pirate) {
         if (n.kind === 'planet' && core.mods.features.has('colonization')) acts.push(launchBtn('colonize', `${ic('planet')} 식민지 건설`, 'gold'));
         acts.push(launchBtn('survey', '재조사', ''));
       }
@@ -233,7 +247,7 @@ export class InfoCard {
     // 정거장
     if (n.explored && !owned && !n.station && n.kind !== 'planet' && core.mods.features.has('stations')) {
       const kinds = (Object.keys(STATIONS) as StationKind[]).filter((k) => STATIONS[k].allowed.includes(n.kind));
-      body += `<div class="sect">정거장 건설</div>`;
+      if (kinds.length) body += `<div class="sect">정거장 건설</div>`;
       for (const k of kinds) {
         const err = g.canBuildStation(n, k);
         const s = STATIONS[k];
@@ -242,7 +256,7 @@ export class InfoCard {
       }
     }
     // 항로
-    if ((owned || n.station) && core.mods.features.has('routes')) {
+    if ((owned || n.station || n.kind === 'gate') && core.mods.features.has('routes')) {
       const routes = core.state.routes.filter((r) => r.a === n.id || r.b === n.id);
       body += `<div class="sect">항로 ${routes.length}</div>`;
       for (const r of routes) {
@@ -251,7 +265,7 @@ export class InfoCard {
       }
       if (!g.isTerminal(n)) body += `<div class="ds" style="color:var(--amber)">항로를 연결하려면 이 행성에 교역 터미널이 필요해요</div>`;
       else if (this.routePick) {
-        const targets = g.ownedNodes().filter((o) => o.id !== n.id && g.isTerminal(o));
+        const targets = g.ownedNodes(n.g ?? 0).filter((o) => o.id !== n.id && g.isTerminal(o));
         body += targets.length
           ? targets.map((o) => {
               const err = g.canRoute(n.id, o.id);
@@ -326,6 +340,9 @@ export class InfoCard {
       case 'ngo':
         core.switchPlanet(v);
         app.setView('planet');
+        return;
+      case 'ngal':
+        app.setGalaxy(Number(v) || 0);
         return;
       case 'spec': {
         const [pid, s] = v.split(':');

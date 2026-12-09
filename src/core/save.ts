@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, type GameState, type CosmosState, type MetaState, type OnlineState, type Settings } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, type GameState, type CosmosState, type MetaState, type OnlineState, type Settings, type WarpState, type FrontierState, type GalaxyNode, type Ship } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -9,6 +9,9 @@ import { PLANTABLE, ORNAMENTS } from '../data/terra';
 import { CIVS, BOSSES } from '../data/cosmos';
 import { PERKS, CHALLENGES } from '../data/prestige';
 import { STORIES } from '../data/story';
+import { MODULES, THEMES, WARP, SHIP_MAX_LV, GROUPS, FRONTIER } from '../data/frontier';
+import { NODE_KIND_NAMES } from '../data/planets';
+import { SHIPS } from '../data/buildings';
 
 export const SAVE_KEY = 'buildworld.save';
 const BACKUP_KEY = 'buildworld.save.backup';
@@ -78,6 +81,8 @@ export class SaveManager {
       p.name = typeof p.name === 'string' ? p.name : '이름 없는 행성';
       p.seed = num(p.seed, 1) | 0;
       p.maxRadius = num(p.maxRadius, 9.2, 3, 12);
+      // v8: 은하 연합(8단계)으로 고향 섬이 더 넓어질 수 있음
+      if (p.id === 'home') p.maxRadius = Math.max(p.maxRadius, STAGES[STAGES.length - 1].radius);
       p.radius = num(p.radius, 4.3, 2, p.maxRadius);
       p.cleared = arr<number>(p.cleared).filter((n) => typeof n === 'number');
       const edits: Record<string, string> = {};
@@ -137,7 +142,7 @@ export class SaveManager {
     const missions = { day: typeof mi.day === 'string' ? mi.day : '', week: typeof mi.week === 'string' ? mi.week : '', daily: mlist(mi.daily), weekly: mlist(mi.weekly) };
     const pendingEvents = arr<any>(s.pendingEvents)
       .filter((e) => e && typeof e.id === 'number' && EXP_EVENTS.some((d) => d.id === e.event))
-      .map((e) => ({ id: e.id, event: e.event, node: typeof e.node === 'string' ? e.node : '', ring: num(e.ring, 1, 1, 10) }))
+      .map((e) => ({ id: e.id, event: e.event, node: typeof e.node === 'string' ? e.node : '', ring: num(e.ring, 1, 1, 14) }))
       .slice(0, 3);
     const rules = arr<any>(s.rules)
       .filter((r) => r && typeof r.id === 'number' && BUILDINGS[r.target as keyof typeof BUILDINGS] && RESOURCE_ORDER.includes(r.res))
@@ -170,8 +175,8 @@ export class SaveManager {
       slimes,
       nextId: num(s.nextId, 1000, 1),
       discovered: arr<any>(s.discovered).filter((d) => SLIMES[d as keyof typeof SLIMES]),
-      nodes: arr<any>(s.nodes).filter((n) => n && typeof n.id === 'string' && typeof n.x === 'number'),
-      ships: arr<any>(s.ships).filter((x) => x && typeof x.id === 'number'),
+      nodes: validNodes(s.nodes),
+      ships: validShips(s.ships),
       expeditions: arr<any>(s.expeditions).filter((e) => e && typeof e.id === 'number'),
       routes: arr<any>(s.routes).filter((r) => r && typeof r.a === 'string'),
       megas: arr<any>(s.megas).filter((m) => m && typeof m.id === 'string'),
@@ -195,7 +200,15 @@ export class SaveManager {
           : null,
       story: typeof s.story === 'string' && STORIES[s.story] ? s.story : null,
       online: validOnline(s.online),
+      warp: validWarp(s.warp),
+      frontier: validFrontier(s.frontier),
     };
+    // 열지 않은 은하의 천체는 버림
+    const opened = new Set([0, ...st.warp.galaxies.map((w) => w.g)]);
+    st.nodes = st.nodes.filter((n) => opened.has(n.g ?? 0));
+    const nodeIds = new Set(st.nodes.map((n) => n.id));
+    st.expeditions = st.expeditions.filter((e) => nodeIds.has(e.node));
+    st.routes = st.routes.filter((r) => nodeIds.has(r.a) && nodeIds.has(r.b));
     for (const n of st.nodes) {
       if (n.civ && !CIVS[n.civ]) delete n.civ;
       if (n.boss && !BOSSES[n.boss]) delete n.boss;
@@ -230,6 +243,76 @@ export class SaveManager {
     localStorage.removeItem(SAVE_KEY);
     localStorage.removeItem(BACKUP_KEY);
   }
+}
+
+function validNodes(v: unknown): GalaxyNode[] {
+  const out: GalaxyNode[] = [];
+  for (const n of arr<any>(v)) {
+    if (!n || typeof n.id !== 'string' || typeof n.x !== 'number' || !(n.kind in NODE_KIND_NAMES)) continue;
+    const g = num(n.g, 0, 0, WARP.maxGalaxies) | 0;
+    if (g) n.g = g;
+    else delete n.g;
+    if (n.claim && !CIVS[n.claim as keyof typeof CIVS]) delete n.claim;
+    if (n.pirate) {
+      const p = n.pirate;
+      if (n.kind !== 'pirate' || typeof p !== 'object' || !['laser', 'missile', 'fighter'].includes(p.weapon)) {
+        delete n.pirate;
+        if (n.kind === 'pirate') n.kind = 'derelict';
+      } else {
+        const max = num(p.max, 260, 1);
+        n.pirate = { lv: num(p.lv, 1, 1, FRONTIER.pirateMaxLv) | 0, hp: num(p.hp, max, 0, max), max, grow: num(p.grow, FRONTIER.pirateGrow, 0), weapon: p.weapon };
+      }
+    } else if (n.kind === 'pirate') n.kind = 'derelict';
+    if (n.expires !== undefined) {
+      if (typeof n.expires !== 'number' || !isFinite(n.expires)) delete n.expires;
+    }
+    if (!['artifact', 'blueprint', 'slime', 'relic'].includes(n.treasure)) n.treasure = null;
+    n.natives = arr<any>(n.natives).filter((x) => SLIMES[x as keyof typeof SLIMES]);
+    n.surveys = num(n.surveys, 0, 0) | 0;
+    out.push(n);
+  }
+  return out;
+}
+
+function validShips(v: unknown): Ship[] {
+  const out: Ship[] = [];
+  for (const x of arr<any>(v)) {
+    if (!x || typeof x.id !== 'number' || !SHIPS[x.type as keyof typeof SHIPS]) continue;
+    const ship: Ship = { id: x.id, type: x.type, status: 'idle' };
+    const lv = num(x.lv, 1, 1, SHIP_MAX_LV) | 0;
+    if (lv > 1) ship.lv = lv;
+    const mods = arr<any>(x.mods).filter((m) => MODULES[m as keyof typeof MODULES]).slice(0, 4);
+    if (mods.length) ship.mods = mods;
+    const g = num(x.group, 0, 0, GROUPS) | 0;
+    if (g) ship.group = g;
+    out.push(ship);
+  }
+  return out;
+}
+
+function validWarp(v: any): WarpState {
+  const out = emptyWarp();
+  if (!v || typeof v !== 'object') return out;
+  const seen = new Set<number>();
+  for (const w of arr<any>(v.galaxies)) {
+    if (!w || !THEMES[w.theme as keyof typeof THEMES] || w.theme === 'home') continue;
+    const g = num(w.g, 0, 1, WARP.maxGalaxies) | 0;
+    if (seen.has(g)) continue;
+    seen.add(g);
+    out.galaxies.push({ g, name: typeof w.name === 'string' ? w.name.slice(0, 30) : THEMES[w.theme as keyof typeof THEMES].name, theme: w.theme, seed: num(w.seed, 1) >>> 0 });
+  }
+  out.galaxies.sort((a, b) => a.g - b.g);
+  // 은하 번호는 1부터 빈틈없이
+  out.galaxies = out.galaxies.filter((w, i) => w.g === i + 1);
+  if (v.build && typeof v.build === 'object') out.build = { progress: num(v.build.progress, 0, 0, 1) };
+  return out;
+}
+
+function validFrontier(v: any): FrontierState {
+  const out = emptyFrontier();
+  if (!v || typeof v !== 'object') return out;
+  for (const k of ['pirateIn', 'claimIn', 'cometIn', 'novaIn'] as const) out[k] = num(v[k], -1, -1, 1e6);
+  return out;
 }
 
 function validEdit(v: string): boolean {

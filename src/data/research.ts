@@ -13,7 +13,7 @@ export const BRANCH_ORDER: Branch[] = ['eco', 'industry', 'science', 'slime', 's
 
 export type Feature =
   | 'evo2' | 'evo3' | 'fusion' | 'expeditions' | 'colonization' | 'routes'
-  | 'specialization' | 'stations' | 'megastructures' | 'autoAssign' | 'defense';
+  | 'specialization' | 'stations' | 'megastructures' | 'autoAssign' | 'defense' | 'modules' | 'warp';
 
 export type MegaId = 'dysonRing' | 'orbitalMegacity' | 'stellarGate' | 'nexusCore';
 
@@ -103,6 +103,10 @@ export const TECHS: TechDef[] = [
   T({ id: 'megaEngineering', name: '거대 구조 공학', branch: 'space', stage: 7, cost: { research: 15000, exotic: 40 }, requires: ['stellarEngineering'], desc: '다이슨 링을 건설할 수 있습니다.', effects: [{ type: 'feature', id: 'megastructures' }, { type: 'unlockMega', id: 'dysonRing' }] }),
   T({ id: 'orbitalCities', name: '궤도 도시학', branch: 'eco', stage: 7, cost: { research: 18000, exotic: 50, bio: 20000 }, requires: ['megaEngineering'], desc: '궤도 메가시티를 건설할 수 있습니다.', effects: [{ type: 'unlockMega', id: 'orbitalMegacity' }] }),
   T({ id: 'gateTheory', name: '관문 이론', branch: 'science', stage: 7, cost: { research: 20000, exotic: 70 }, requires: ['megaEngineering', 'warpTheory'], desc: '항성 관문을 건설할 수 있습니다.', effects: [{ type: 'unlockMega', id: 'stellarGate' }] }),
+  T({ id: 'fleetDoctrine', name: '함대 교리', branch: 'space', stage: 6, cost: { research: 9000, alloy: 1500, circuits: 200 }, requires: ['planetaryDefense'], desc: '구축함을 만들고, 함선을 강화하고 모듈을 달 수 있어요. 편대를 짜서 따로 보낼 수 있어요.', effects: [{ type: 'unlockShip', id: 'destroyer' }, { type: 'feature', id: 'modules' }] }),
+  T({ id: 'heavyHulls', name: '중형 선체', branch: 'space', stage: 7, cost: { research: 18000, exotic: 40, circuits: 800 }, requires: ['fleetDoctrine', 'stellarEngineering'], desc: '순양함과 모함을 만들 수 있어요.', effects: [{ type: 'unlockShip', id: 'cruiser' }, { type: 'unlockShip', id: 'carrier' }] }),
+  T({ id: 'warpGates', name: '워프 게이트', branch: 'science', stage: 7, cost: { research: 16000, exotic: 50, crystal: 600 }, requires: ['stellarEngineering', 'warpTheory'], desc: '워프 게이트를 지어 새 은하를 열 수 있어요. 탐사 메뉴의 은하 탭에서 지어요.', effects: [{ type: 'feature', id: 'warp' }, { type: 'range', value: 60 }] }),
+  T({ id: 'galacticUnion', name: '은하 연합론', branch: 'slime', stage: 7, key: true, cost: { research: 30000, exotic: 150, circuits: 1500 }, requires: ['warpGates'], desc: '여러 은하를 하나로 묶는 연합. 은하 연합(8단계)으로 진화하기 위한 핵심 기술.', effects: [{ type: 'mult', res: 'all', value: 0.1 }] }),
   T({ id: 'nexusTheory', name: '넥서스 이론', branch: 'slime', stage: 7, cost: { research: 25000, exotic: 120 }, requires: ['orbitalCities', 'gateTheory'], desc: '모든 문명을 하나로 잇는 넥서스 코어를 건설할 수 있습니다.', effects: [{ type: 'unlockMega', id: 'nexusCore' }] }),
 ];
 

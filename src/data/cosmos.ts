@@ -221,4 +221,4 @@ export const BOSSES: Record<BossId, BossDef> = {
 export const BOSS_ORDER: BossId[] = ['frostKing', 'citadel', 'voidMaw'];
 
 /** 함선별 공격력 — 보스 공략 */
-export const ASSAULT_POWER: Record<string, number> = { scout: 6, explorer: 18, warship: 45, freighter: 0, colony: 0 };
+export const ASSAULT_POWER: Record<string, number> = { scout: 6, explorer: 18, warship: 45, freighter: 0, colony: 0, destroyer: 70, cruiser: 140, carrier: 125 };

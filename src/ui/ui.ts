@@ -190,6 +190,7 @@ export class UI {
     });
     ev.on('settings', () => this.applySettings());
     this.app.on('view', () => this.refresh());
+    this.app.on('galaxyIdx', () => this.refresh());
     this.app.on('mode', () => this.renderBuildbar());
     this.core.events.on('terrain', () => this.renderBuildbar());
     this.app.on('select', () => this.info.render());
@@ -359,6 +360,12 @@ export class UI {
       ps.style.display = '';
       ps.innerHTML = st.planets
         .map((p) => `<button data-a="planet" data-v="${p.id}" class="${p.id === st.activePlanet ? 'on' : ''}"><span class="dot" style="background:${BIOMES[p.biome].sphere[1]}"></span>${esc(p.name)}</button>`)
+        .join('');
+    } else if (st.warp.galaxies.length && this.app.view === 'galaxy') {
+      // 은하 지도 — 워프 게이트로 연 은하 사이를 오감
+      ps.style.display = '';
+      ps.innerHTML = [0, ...st.warp.galaxies.map((w) => w.g)]
+        .map((g) => `<button data-a="galsw" data-v="${g}" class="${g === this.app.galaxyIdx ? 'on' : ''}"><span class="dot" style="background:${this.core.warp.theme(g).color}"></span>${esc(this.core.warp.name(g))}</button>`)
         .join('');
     } else ps.style.display = 'none';
     $('.zoombtns', this.root).style.display = '';
@@ -840,6 +847,10 @@ export class UI {
         return;
       case 'planet':
         this.core.switchPlanet(v);
+        this.app.sfx.play('open');
+        return;
+      case 'galsw':
+        this.app.setGalaxy(Number(v) || 0);
         this.app.sfx.play('open');
         return;
       case 'zoom':

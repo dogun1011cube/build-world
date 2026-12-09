@@ -125,7 +125,7 @@ export class ResourceManager {
       const sd = SPECIALIZATIONS[p.spec];
       if (sd.local.res?.includes(r)) spec += sd.local.value;
     }
-    return biome * (1 + spec) * this.core.galaxy.delivery(p) * this.core.life.resMult(p, r);
+    return biome * (1 + spec + this.core.warp.themeBonus(p.nodeId, r)) * this.core.galaxy.delivery(p) * this.core.life.resMult(p, r);
   }
 
   slimeWorkBonus(p: PlanetState, b: BuildingInst): number {
@@ -194,7 +194,7 @@ export class ResourceManager {
       const sd = STATIONS[n.station];
       const out: ResMap = {};
       const conn = this.core.galaxy.isConnected(n.id) ? 1 : 0.5;
-      for (const [k, v] of Object.entries(sd.produces)) out[k as ResourceId] = (v as number) * this.globalMult(k as ResourceId) * conn;
+      for (const [k, v] of Object.entries(sd.produces)) out[k as ResourceId] = (v as number) * this.globalMult(k as ResourceId) * conn * (1 + this.core.warp.themeBonus(n.id, k as ResourceId));
       plan.push({ planet: n.id, kind: 'station', id: n.id, out, inp: {}, eff: 1 });
     }
     return plan;

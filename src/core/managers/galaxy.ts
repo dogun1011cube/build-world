@@ -5,11 +5,41 @@ import type { MegaId } from '../../data/research';
 import type { ResMap, ResourceId } from '../../data/resources';
 import type { SlimeId } from '../../data/slimes';
 import { mulberry32, strHash } from '../rng';
+import { WARP } from '../../data/frontier';
 import { CENTER } from './planet';
 
 const NAME_A = ['아르', '벨', '시리', '노바', '오르', '카이', '루미', '테라', '미라', '제타', '에오', '솔라', '바르', '이온', '하이', '케플', '리겔', '베가', '안타', '폴라', '세레', '디오', '엘라', '키르'];
 const NAME_B = ['나', '온', '스', '리아', '토', '라', '엘', '반', '스타', '마', '니스', '로', '데', '룬', '시아', '쿠스'];
 const GREEK = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅶ', 'Ⅸ'];
+
+/** 겹치지 않는 이름을 만드는 함수 */
+export function makeNamer(rng: () => number, used = new Set<string>()) {
+  return (fallback: string) => {
+    for (let i = 0; i < 50; i++) {
+      const n = NAME_A[Math.floor(rng() * NAME_A.length)] + NAME_B[Math.floor(rng() * NAME_B.length)] + (rng() < 0.5 ? ' ' + GREEK[Math.floor(rng() * GREEK.length)] : '');
+      if (!used.has(n)) {
+        used.add(n);
+        return n;
+      }
+    }
+    return fallback;
+  };
+}
+
+/** 다른 천체와 충분히 떨어진 자리를 찾음 */
+export function findSpot(others: { x: number; y: number }[], rng: () => number, radius: number, spread = 50, minD = 125, cx = 0, cy = 0): { x: number; y: number; d: number } {
+  let best = { x: cx + radius, y: cy, d: -1 };
+  for (let t = 0; t < 90; t++) {
+    const ang = rng() * Math.PI * 2;
+    const r = radius + (rng() - 0.5) * spread;
+    const x = Math.round(cx + Math.cos(ang) * r);
+    const y = Math.round(cy + Math.sin(ang) * r * 0.78);
+    const d = others.length ? Math.min(...others.map((o) => Math.hypot(o.x - x, o.y - y))) : 1e9;
+    if (d > best.d) best = { x, y, d };
+    if (d > minD) break;
+  }
+  return best;
+}
 
 export class GalaxyManager {
   private connCache: Set<string> | null = null;
@@ -112,8 +142,13 @@ export class GalaxyManager {
 
   // ───────── 범위·가시성 ─────────
 
-  ownedNodes(): GalaxyNode[] {
-    return this.core.state.nodes.filter((n) => n.planetId || n.station);
+  /** 내 식민지·정거장·워프 게이트 (g를 주면 그 은하만) */
+  ownedNodes(g?: number): GalaxyNode[] {
+    return this.core.state.nodes.filter((n) => (n.planetId || n.station || n.kind === 'gate') && (g === undefined || (n.g ?? 0) === g));
+  }
+
+  galaxyNodes(g: number): GalaxyNode[] {
+    return this.core.state.nodes.filter((n) => (n.g ?? 0) === g);
   }
 
   baseRange(): number {
@@ -124,12 +159,13 @@ export class GalaxyManager {
   reachOf(n: GalaxyNode): number {
     if (n.planetId) return this.baseRange();
     if (n.station) return STATIONS[n.station].range + this.core.mods.range * 0.5;
+    if (n.kind === 'gate') return this.baseRange() * WARP.gateReach;
     return 0;
   }
 
   distToOwned(target: GalaxyNode): { d: number; from: GalaxyNode } {
     let best = { d: Infinity, from: this.core.state.nodes[0] };
-    for (const o of this.ownedNodes()) {
+    for (const o of this.ownedNodes(target.g ?? 0)) {
       const d = Math.hypot(o.x - target.x, o.y - target.y) - this.reachOf(o);
       if (d < best.d) best = { d, from: o };
     }
@@ -142,14 +178,14 @@ export class GalaxyManager {
   }
 
   visible(n: GalaxyNode): boolean {
-    if (n.explored || n.planetId || n.station) return true;
+    if (n.explored || n.planetId || n.station || n.pirate || n.expires) return true;
     return this.distToOwned(n).d <= 260;
   }
 
   nearestOwned(n: GalaxyNode): GalaxyNode {
     let best = this.core.state.nodes[0];
     let bd = Infinity;
-    for (const o of this.ownedNodes()) {
+    for (const o of this.ownedNodes(n.g ?? 0)) {
       const d = Math.hypot(o.x - n.x, o.y - n.y);
       if (d < bd) {
         bd = d;
@@ -164,6 +200,8 @@ export class GalaxyManager {
   connectedNodes(): Set<string> {
     if (this.connCache) return this.connCache;
     const set = new Set<string>(['home']);
+    // 은하 연합 — 워프 게이트끼리 이어져 다른 은하의 항로망도 고향과 연결됨
+    if (this.core.state.stage >= 8) for (const n of this.core.state.nodes) if (n.kind === 'gate') set.add(n.id);
     const routes = this.core.state.routes;
     let changed = true;
     while (changed) {
@@ -218,7 +256,7 @@ export class GalaxyManager {
   }
 
   isTerminal(n: GalaxyNode): boolean {
-    if (n.station) return true;
+    if (n.station || n.kind === 'gate') return true;
     if (!n.planetId) return false;
     const p = this.core.planets.get(n.planetId);
     return !!p && !!this.core.buildings.hasFeature('terminal', p);
@@ -231,6 +269,7 @@ export class GalaxyManager {
     if (!a || !b || a === b) return '잘못된 대상';
     if (!this.isTerminal(a)) return `${a.name}에 교역 터미널이 필요해요`;
     if (!this.isTerminal(b)) return `${b.name}에 교역 터미널 또는 정거장이 필요해요`;
+    if ((a.g ?? 0) !== (b.g ?? 0)) return '다른 은하와는 직접 항로를 이을 수 없어요 (워프 게이트와 연결하세요)';
     if (this.core.state.routes.some((r) => (r.a === aId && r.b === bId) || (r.a === bId && r.b === aId))) return '이미 연결된 항로예요';
     if (Math.hypot(a.x - b.x, a.y - b.y) > this.routeRange()) return '항로 거리가 너무 멀어요';
     if (!this.core.exploration.idleShips('freighter').length) return '대기 중인 수송선이 필요해요';
@@ -275,6 +314,7 @@ export class GalaxyManager {
     if (n.station) return '이미 정거장이 있어요';
     if (!STATIONS[kind].allowed.includes(n.kind)) return `${NODE_KIND_NAMES[n.kind]}에는 지을 수 없어요`;
     if (!this.inRange(n)) return '탐사 범위 밖이에요';
+    if (n.pirate) return '해적 기지가 있어요';
     return null;
   }
 
@@ -291,6 +331,7 @@ export class GalaxyManager {
       return false;
     }
     n.station = kind;
+    if (n.claim) this.core.frontier.trespass(n, -10);
     this.core.markDirty();
     this.core.events.emit('galaxy');
     this.core.sfx('build');

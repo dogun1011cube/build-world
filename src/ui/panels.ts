@@ -4,7 +4,7 @@ import type { SlimeInst } from '../core/state';
 import { BUILDINGS, BUILDING_LIST, CATEGORY_NAMES, CATEGORY_ORDER, SHIPS, type BuildingCategory, type BuildingDef, type BuildingId, type ShipId } from '../data/buildings';
 import { TECHS, BRANCH_NAMES, BRANCH_ORDER, type TechDef, type Branch } from '../data/research';
 import { SLIMES, SLIME_ORDER, FUSIONS, RARITY_NAMES, RARITY_COLORS, AFFINITY_NAMES, xpForLevel, type SlimeId } from '../data/slimes';
-import { STAGES, BIOMES, ARTIFACTS, MEGASTRUCTURES, SPECIALIZATIONS } from '../data/planets';
+import { STAGES, BIOMES, ARTIFACTS, MEGASTRUCTURES, SPECIALIZATIONS, STATIONS } from '../data/planets';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { RESOURCES, RESOURCE_ORDER, fmt, fmtRate, fmtTime } from '../data/resources';
 import { SaveManager } from '../core/save';
@@ -16,6 +16,7 @@ import type { OnTab } from './online';
 import { Notifier } from './notify';
 import { CHALLENGES, type ChallengeId, type PerkId } from '../data/prestige';
 import { renderDiplo, diploAct } from './diplo';
+import { renderGalaxies, shipRow, fleetAct } from './fleetui';
 import { renderDecor } from './decor';
 import { BEAUTY_TIERS } from '../data/terra';
 import type { ResourceId } from '../data/resources';
@@ -51,6 +52,8 @@ const TITLES: Record<PanelId, [string, string]> = {
 export class Panels {
   current: PanelId | null = null;
   dirty = false;
+  /** 함대 탭에서 펼친 배 */
+  private shipSel: number | null = null;
   private tab: Record<string, string> = { build: 'all', slimes: 'list', facilities: 'all', research: 'avail', civ: 'overview', explore: 'fleet', achievements: 'missions', online: 'friends' };
   /** 시설 현황: 모든 행성 보기 */
   private facAll = false;
@@ -584,9 +587,11 @@ export class Panels {
       this.tabBtn('explore', 'missions', '원정', core.state.expeditions.length) +
       this.tabBtn('explore', 'artifacts', '유물', `${core.state.artifacts.length}/${ARTIFACTS.length}`) +
       (core.cosmos.unlocked ? this.tabBtn('explore', 'diplo', '외교', core.state.cosmos.raid ? '!' : core.state.cosmos.civs.filter((c) => c.request).length || undefined) : '') +
-      (core.state.stage >= 7 || core.state.megas.length ? this.tabBtn('explore', 'megas', '거대 구조물') : '');
+      (core.state.stage >= 7 || core.state.megas.length ? this.tabBtn('explore', 'megas', '거대 구조물') : '') +
+      (core.mods.features.has('warp') || core.state.warp.galaxies.length ? this.tabBtn('explore', 'galaxies', '은하', core.warp.count()) : '');
     let c = '';
-    if (this.tab.explore === 'diplo') c = renderDiplo(core);
+    if (this.tab.explore === 'galaxies') c = renderGalaxies(core, this.ui.app);
+    else if (this.tab.explore === 'diplo') c = renderDiplo(core);
     else if (this.tab.explore === 'missions') c = this.renderMissions();
     else if (this.tab.explore === 'artifacts') c = this.renderArtifacts();
     else if (this.tab.explore === 'megas') c = this.renderMegas();
@@ -614,17 +619,9 @@ export class Panels {
           ${unlocked ? `<div class="btnrow" style="justify-content:flex-end"><button class="btn small ${afford && !err ? 'primary' : ''}" data-a="ship" data-v="${t}" ${afford && !err ? '' : 'disabled'}>건조</button></div>` : ''}</div>`;
       })
       .join('');
-    const list = ships.length
-      ? ships
-          .map((s) => {
-            const exp = core.state.expeditions.find((e) => e.ship === s.id);
-            const route = core.state.routes.find((r) => r.ship === s.id);
-            const status = exp ? `원정 중 → ${esc(core.galaxy.node(exp.node)?.name ?? '')}` : route ? '항로 운항 중' : '대기 중';
-            return `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${ic('ship')} ${SHIPS[s.type].name} <span class="meta">#${s.id}</span></span><span class="row" style="gap:6px"><span class="tag ${s.status === 'idle' ? 'g' : 'c'}">${status}</span>${s.status === 'idle' ? `<button class="btn small" data-a="scrap" data-v="${s.id}">해체</button>` : ''}</span></div>`;
-          })
-          .join('')
-      : '<div class="ds">아직 우주선이 없어요.</div>';
-    return `<div class="card"><div class="kv"><span>격납고</span><span>${ships.length} / ${cap}</span></div>${bar(ships.length / cap)}${list}
+    const list = ships.length ? ships.map((s) => shipRow(core, s, this.shipSel === s.id)).join('') : '<div class="ds">아직 우주선이 없어요.</div>';
+    const power = Math.round(core.cosmos.idleFleetPower());
+    return `<div class="card"><div class="kv"><span>격납고</span><span>${ships.length} / ${cap}</span></div>${bar(ships.length / cap)}${power ? `<div class="kv"><span>${ic('sword')} 대기 함대 전투력</span><span>${fmt(power)}</span></div>` : ''}${core.fleet.unlocked ? '<div class="meta">배 이름을 누르면 강화·모듈·편대를 정할 수 있어요</div>' : ''}${list}
       <div class="btnrow"><button class="btn small primary" data-a="opengalaxy">${ic('galaxy')} 은하 지도 열기</button></div></div><div class="sect">우주선 건조</div>${shipCards}`;
   }
 
@@ -638,7 +635,7 @@ export class Panels {
           .map((e) => {
             const n = core.galaxy.node(e.node);
             const t = Math.min(1, (now - e.start) / e.duration);
-            const kind = e.kind === 'explore' ? '탐사' : e.kind === 'survey' ? '재조사' : '개척';
+            const kind = e.kind === 'explore' ? '탐사' : e.kind === 'survey' ? '재조사' : e.kind === 'assault' ? '공략' : '개척';
             return `<div class="card"><div class="row" style="justify-content:space-between"><span class="tt">${esc(n?.explored ? n.name : '미지의 신호')}</span><span class="tag c">${kind}</span></div>${bar(t)}<div class="meta" style="margin-top:3px">남은 시간 ${fmtTime(e.start + e.duration - now)}</div></div>`;
           })
           .join('')
@@ -648,7 +645,7 @@ export class Panels {
       ? routes.map((r) => `<div class="row" style="justify-content:space-between;padding:3px 0"><span>${ic('route')} ${esc(core.galaxy.node(r.a)?.name ?? '')} ↔ ${esc(core.galaxy.node(r.b)?.name ?? '')}</span><button class="btn small" data-a="unroute" data-v="${r.id}">해제</button></div>`).join('')
       : '<div class="ds">항로가 없어요. 교역 터미널이 있는 두 행성(또는 중계 정거장)을 수송선으로 연결하세요.</div>';
     const stations = core.state.nodes.filter((n) => n.station);
-    html += `<div class="sect">정거장 (${stations.length})</div>${stations.length ? stations.map((n) => `<div class="ds" style="color:var(--ink)">${esc(n.name)} — ${n.station === 'mining' ? '채굴' : n.station === 'relay' ? '중계' : '연구'} 정거장</div>`).join('') : '<div class="ds">정거장이 없어요.</div>'}`;
+    html += `<div class="sect">정거장 (${stations.length})</div>${stations.length ? stations.map((n) => `<div class="ds" style="color:var(--ink)">${esc(n.name)} — ${STATIONS[n.station!].name}</div>`).join('') : '<div class="ds">정거장이 없어요.</div>'}`;
     return html;
   }
 
@@ -656,7 +653,7 @@ export class Panels {
     const core = this.core;
     return `<div class="hint">고대 잔해와 이상 현상을 탐사하면 강력한 유물을 발견할 수 있어요. 유물 효과는 영구적이에요.</div>${ARTIFACTS.map((a) => {
       const has = core.state.artifacts.includes(a.id);
-      return `<div class="card ${has ? '' : 'lock'}"><div class="row" style="gap:8px"><span>${ic(has ? 'star' : 'lock')}</span><span class="tt">${has ? esc(a.name) : '???'}</span></div><div class="ds">${has ? esc(a.desc) : '아직 발견하지 못한 유물'}</div></div>`;
+      return `<div class="card ${has ? '' : 'lock'}"><div class="row" style="gap:8px"><span>${ic(has ? 'star' : 'lock')}</span><span class="tt">${has ? esc(a.name) : '???'}</span>${a.relic ? '<span class="tag y">은하 유물</span>' : ''}</div><div class="ds">${has ? esc(a.desc) : a.relic ? '워프 게이트 너머 은하의 가장 먼 곳에 잠들어 있어요' : '아직 발견하지 못한 유물'}</div></div>`;
     }).join('')}`;
   }
 
@@ -1101,6 +1098,9 @@ export class Panels {
       case 'scrap':
         core.exploration.scrapShip(Number(v));
         break;
+      case 'shipsel':
+        this.shipSel = this.shipSel === Number(v) ? null : Number(v);
+        break;
       case 'opengalaxy':
         this.close();
         app.setView('galaxy');
@@ -1185,6 +1185,11 @@ export class Panels {
       default:
         void el;
         if (this.ui.online.act(a, v)) return;
+        if (fleetAct(core, app, a, v)) {
+          if (a === 'galview' || a === 'galnode') this.close();
+          else this.render(false);
+          return;
+        }
         if (diploAct(core, app, a, v)) {
           if (a === 'cnode') this.close();
           else this.render(false);

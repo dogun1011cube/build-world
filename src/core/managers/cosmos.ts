@@ -1,7 +1,6 @@
 import type { GameCore } from '../game';
 import type { BossState, CivDeal, CivState, GalaxyNode, PlanetState, Ship } from '../state';
 import {
-  ASSAULT_POWER,
   BOSSES,
   BOSS_ORDER,
   CIVS,
@@ -352,7 +351,7 @@ export class CosmosManager {
   raidPower(): number {
     const st = this.core.state;
     const p = PIRATE.basePower * (1 + PIRATE.perStage * Math.max(0, st.stage - 5)) * (1 + PIRATE.perRaid * Math.min(this.cs.raids, PIRATE.maxRaidGrowth));
-    return p * (this.citadelDown ? 0.5 : 1);
+    return p * (this.citadelDown ? 0.5 : 1) * this.core.frontier.raidMult();
   }
 
   towerPower(p: PlanetState): number {
@@ -366,7 +365,7 @@ export class CosmosManager {
   }
 
   idleFleetPower(): number {
-    return this.core.exploration.idleShips().reduce((a, s) => a + (ASSAULT_POWER[s.type] ?? 0), 0);
+    return this.core.exploration.idleShips().reduce((a, s) => a + this.core.fleet.power(s), 0);
   }
 
   defenseMult(): number {
@@ -493,12 +492,10 @@ export class CosmosManager {
 
   // ───────── 거대 천체 ─────────
 
-  /** 공략에 나설 수 있는 대기 함대 (공격력 높은 순) */
-  assaultFleet(): Ship[] {
-    return this.core.exploration
-      .idleShips()
-      .filter((s) => (ASSAULT_POWER[s.type] ?? 0) > 0)
-      .sort((a, b) => (ASSAULT_POWER[b.type] ?? 0) - (ASSAULT_POWER[a.type] ?? 0));
+  /** 공략에 나설 수 있는 대기 함대 (공격력 높은 순) — group을 주면 그 편대만 */
+  assaultFleet(group = 0): Ship[] {
+    const f = this.core.fleet;
+    return f.groupShips(group).sort((a, b) => f.power(b) - f.power(a));
   }
 
   assaultMult(): number {
@@ -506,7 +503,7 @@ export class CosmosManager {
   }
 
   fleetPower(ships: Ship[]): number {
-    return Math.round(ships.reduce((a, s) => a + (ASSAULT_POWER[s.type] ?? 0), 0) * this.assaultMult());
+    return Math.round(ships.reduce((a, s) => a + this.core.fleet.power(s), 0) * this.assaultMult());
   }
 
   resolveAssault(node: GalaxyNode, ships: Ship[]): AssaultResult | null {

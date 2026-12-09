@@ -7,8 +7,9 @@ import type { Affinity } from '../data/slimes';
 import type { TraitId, WeatherId } from '../data/life';
 import type { BossId, CivId } from '../data/cosmos';
 import type { ChallengeId, PerkId } from '../data/prestige';
+import type { ModId, ThemeId, Weapon } from '../data/frontier';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface BuildingInst {
   id: number;
@@ -133,10 +134,27 @@ export interface GalaxyNode {
   surveys: number;
   natives: SlimeId[];
   /** 아직 남은 특별 보상 */
-  treasure: 'artifact' | 'blueprint' | 'slime' | null;
+  treasure: 'artifact' | 'blueprint' | 'slime' | 'relic' | null;
   /** 외계 문명 / 거대 천체 */
   civ?: CivId;
   boss?: BossId;
+  /** 속한 은하 (없으면 0 — 고향 은하) */
+  g?: number;
+  /** 외계 문명이 자기 영역이라고 선언한 곳 */
+  claim?: CivId;
+  /** 해적 기지 */
+  pirate?: PirateBase;
+  /** 혜성 — 이 게임 시각에 사라짐 */
+  expires?: number;
+}
+
+export interface PirateBase {
+  lv: number;
+  hp: number;
+  max: number;
+  /** 다음 성장까지 남은 시간(초) */
+  grow: number;
+  weapon: Weapon;
 }
 
 export interface Ship {
@@ -144,6 +162,31 @@ export interface Ship {
   type: ShipId;
   /** 'idle' | 'expedition' | 'route' */
   status: 'idle' | 'expedition' | 'route';
+  /** 강화 레벨 (없으면 1) */
+  lv?: number;
+  mods?: ModId[];
+  /** 편대 번호 1~3 (없으면 0) */
+  group?: number;
+}
+
+export interface WarpGalaxy {
+  g: number;
+  name: string;
+  theme: ThemeId;
+  seed: number;
+}
+
+export interface WarpState {
+  galaxies: WarpGalaxy[];
+  /** 짓고 있는 워프 게이트 */
+  build: { progress: number } | null;
+}
+
+export interface FrontierState {
+  pirateIn: number;
+  claimIn: number;
+  cometIn: number;
+  novaIn: number;
 }
 
 export interface Expedition {
@@ -301,6 +344,10 @@ export interface GameState {
   story: string | null;
   /** 온라인 — 친구·선물 기록 (계정과 함께 클라우드에 저장) */
   online: OnlineState;
+  /** 워프 게이트로 연 은하 */
+  warp: WarpState;
+  /** 살아 움직이는 은하 — 해적 기지·영역·혜성·초신성 타이머 */
+  frontier: FrontierState;
 }
 
 export interface Friend {
@@ -340,6 +387,14 @@ export interface ChallengeState {
   start: number;
   done: boolean;
   failed: boolean;
+}
+
+export function emptyWarp(): WarpState {
+  return { galaxies: [], build: null };
+}
+
+export function emptyFrontier(): FrontierState {
+  return { pirateIn: -1, claimIn: -1, cometIn: -1, novaIn: -1 };
 }
 
 export function emptyOnline(): OnlineState {

@@ -249,6 +249,47 @@ export function drawShip(type: ShipId): PixelCanvas {
       pc.set(16, 6, col('#ffffff'));
       pc.set(17, 7, col('#7ff0ff'));
       break;
+    case 'warship':
+      for (let x = 0; x < 15; x++) {
+        const hh = Math.max(1, Math.round(3.5 - Math.abs(x - 8) * 0.35));
+        for (let y = -hh; y <= hh; y++) pc.set(4 + x, 7 + y, col(y < 0 ? '#d8dee8' : y === 0 ? '#9aa6b8' : '#5e6a80'));
+      }
+      hull(8, 2, 6, 2, '#ff5a6a');
+      hull(8, 10, 6, 2, '#ff5a6a');
+      hull(14, 6, 6, 1, '#eef4fa');
+      pc.set(20, 6, col('#ff9a7a'));
+      pc.set(12, 6, col('#7ff0ff'));
+      break;
+    case 'destroyer':
+      for (let x = 0; x < 16; x++) {
+        const hh = Math.max(1, Math.round(2.5 - Math.abs(x - 10) * 0.25));
+        for (let y = -hh; y <= hh; y++) pc.set(3 + x, 7 + y, col(y < 0 ? '#e8e0c8' : y === 0 ? '#b8a878' : '#786848'));
+      }
+      // 미사일 포드
+      hull(6, 2, 7, 2, '#c9d5e2');
+      hull(6, 10, 7, 2, '#c9d5e2');
+      for (let i = 0; i < 3; i++) {
+        pc.set(7 + i * 2, 2, col('#ff8a3a'));
+        pc.set(7 + i * 2, 11, col('#ff8a3a'));
+      }
+      pc.set(17, 6, col('#ffd56a'));
+      break;
+    case 'cruiser':
+      pc.poly([[2, 4], [16, 3], [21, 7], [16, 11], [2, 10]], (_x, y) => col(y < 6 ? '#e2e8f2' : y < 8 ? '#a8b4c8' : '#64708a'));
+      hull(5, 1, 8, 2, '#7ff0ff');
+      hull(5, 11, 8, 2, '#7ff0ff');
+      hull(9, 5, 4, 4, '#4c586c');
+      pc.set(10, 6, col('#7ff0ff'));
+      pc.set(18, 7, col('#ffffff'));
+      break;
+    case 'carrier':
+      hull(2, 3, 18, 8, '#8b9bb0');
+      hull(2, 3, 18, 2, '#c9d5e2');
+      hull(3, 6, 15, 2, '#2e3444');
+      for (let i = 0; i < 4; i++) pc.set(5 + i * 4, 7, col('#ffd56a'));
+      hull(14, 1, 4, 2, '#7bdc6a');
+      pc.set(20, 7, col('#7ff0ff'));
+      break;
   }
   pc.outline(col(PAL.outline, 230));
   // 엔진 불꽃
@@ -373,10 +414,149 @@ export function drawPirateShip(): PixelCanvas {
   return pc;
 }
 
+// ───────── 은하 확장 천체 ─────────
+
+/** 블랙홀 — 강착원반이 도는 검은 구멍 */
+export function drawBlackHole(frame: number): PixelCanvas {
+  const pc = new PixelCanvas(48, 40);
+  const cx = 24;
+  const cy = 20;
+  for (let i = 0; i < 520; i++) {
+    const t = i / 520;
+    const a = t * Math.PI * 6 + frame * 0.5;
+    const r = 8 + t * 14;
+    const x = Math.round(cx + Math.cos(a) * r);
+    const y = Math.round(cy + Math.sin(a) * r * 0.35);
+    const c = t < 0.25 ? '#ffffff' : t < 0.5 ? '#ffd56a' : t < 0.75 ? '#ff8a3a' : '#8a3a6a';
+    pc.set(x, y, col(c, Math.round(255 * (1 - t * 0.55))));
+  }
+  pc.circle(cx, cy, 7, col('#05030a'));
+  for (let a = 0; a < Math.PI * 2; a += 0.05) pc.set(Math.round(cx + Math.cos(a) * 7.5), Math.round(cy + Math.sin(a) * 7.5), col('#ffb347', 200));
+  return pc;
+}
+
+/** 가스 거인 — 줄무늬 큰 행성과 고리 */
+export function drawGasGiant(seed: number, hue: string): PixelCanvas {
+  const r = 15;
+  const S = 50;
+  const pc = new PixelCanvas(S, S);
+  const c = S / 2;
+  const ring = (front: boolean) => {
+    for (let a = 0; a < Math.PI * 2; a += 0.008) {
+      const sy = Math.sin(a);
+      if (front ? sy < 0 : sy >= 0) continue;
+      for (let k = 0; k < 3; k++) {
+        const x = Math.round(c + Math.cos(a) * (22 - k));
+        const y = Math.round(c + sy * (5.5 - k * 0.3));
+        if (!front && Math.hypot(x - c, y - c) < r) continue;
+        pc.set(x, y, col(k === 1 ? mix(hue, '#ffffff', 0.5) : shade(hue, -0.1), 210));
+      }
+    }
+  };
+  ring(false);
+  pc.ellipse(c, c, r, r, (x, y, nx, ny) => {
+    const band = Math.sin((y + noise(x * 0.2, y * 0.2, seed) * 4) * 0.7);
+    const l = -nx * 0.55 - ny * 0.55;
+    let cc = band > 0.3 ? mix(hue, '#ffffff', 0.35) : band > -0.3 ? hue : shade(hue, -0.25);
+    if (l < -0.35) cc = shade(cc, -0.35);
+    else if (l > 0.45) cc = mix(cc, '#ffffff', 0.25);
+    return col(cc);
+  });
+  ring(true);
+  return pc;
+}
+
+/** 초신성 잔해 — 퍼져 나가는 빛의 껍질 */
+export function drawSupernova(seed: number): PixelCanvas {
+  const S = 52;
+  const pc = new PixelCanvas(S, S);
+  const c = S / 2;
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const d = Math.hypot(x - c, y - c) / c;
+      const n = noise(x * 0.18, y * 0.18, seed);
+      const shell = 1 - Math.abs(d - 0.7 - (n - 0.5) * 0.25) * 6;
+      if (shell > 0) {
+        if (shell < 0.4 && !dither(x, y, shell / 0.4)) continue;
+        pc.set(x, y, col(shell > 0.7 ? '#ffe8a0' : n > 0.5 ? '#ff7a5a' : '#7ff0ff', Math.round(Math.min(230, shell * 300))));
+      }
+    }
+  pc.circle(c, c, 2.5, col('#ffffff'));
+  pc.set(c, c - 4, col('#ffffff', 180));
+  pc.set(c, c + 3, col('#ffffff', 180));
+  pc.set(c - 4, c, col('#ffffff', 180));
+  pc.set(c + 3, c, col('#ffffff', 180));
+  return pc;
+}
+
+/** 워프 게이트 — 빛나는 고리 */
+export function drawGate(color: string): PixelCanvas {
+  const pc = new PixelCanvas(44, 44);
+  const c = 22;
+  for (let a = 0; a < Math.PI * 2; a += 0.01) {
+    for (let k = 0; k < 4; k++) {
+      const r = 17 - k;
+      const cc = k === 0 ? '#5e6a80' : k === 1 ? '#c9d5e2' : k === 2 ? '#8b9bb0' : '#4c586c';
+      pc.set(Math.round(c + Math.cos(a) * r), Math.round(c + Math.sin(a) * r), col(cc));
+    }
+  }
+  pc.ellipse(c, c, 12.5, 12.5, (_x, _y, nx, ny) => {
+    const d = Math.hypot(nx, ny);
+    return col(d < 0.35 ? '#ffffff' : d < 0.7 ? mix(color, '#ffffff', 0.4) : color, Math.round(200 - d * 80));
+  });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    pc.rect(Math.round(c + Math.cos(a) * 17) - 1, Math.round(c + Math.sin(a) * 17) - 1, 3, 3, col(color));
+  }
+  return pc;
+}
+
+/** 해적 기지 — 소행성에 박힌 요새 */
+export function drawPirateBase(lv: number): PixelCanvas {
+  const pc = new PixelCanvas(40, 36);
+  pc.ellipse(20, 22, 15, 10, (_x, _y, nx, ny) => {
+    const l = -nx * 0.6 - ny * 0.6;
+    return col(l > 0.3 ? '#8a7868' : l > -0.3 ? '#5e4e48' : '#3a2e34');
+  });
+  const towers = Math.min(5, 1 + lv);
+  for (let i = 0; i < towers; i++) {
+    const x = 9 + i * Math.floor(22 / Math.max(1, towers - 1 || 1));
+    const h = 5 + ((i * 7) % 4);
+    pc.rect(x, 16 - h, 4, h + 2, col('#4a3e52'));
+    pc.rect(x, 16 - h, 4, 1, col('#6a5a70'));
+    pc.set(x + 1, 17 - h + 1, col('#ff5a5a'));
+  }
+  // 깃발
+  pc.line(20, 3, 20, 12, col('#c9d5e2'));
+  pc.rect(21, 3, 6, 4, col('#1a1424'));
+  pc.rect(22, 4, 2, 2, col('#eef0f4'));
+  pc.outline(col(PAL.outline, 230));
+  return pc;
+}
+
+/** 혜성 — 왼쪽 위로 꼬리가 흐름 */
+export function drawComet(): PixelCanvas {
+  const pc = new PixelCanvas(48, 30);
+  for (let i = 0; i < 34; i++) {
+    const t = i / 34;
+    const x = 38 - i;
+    const w = 1 + t * 5;
+    for (let k = -w; k <= w; k++) {
+      const y = Math.round(22 - i * 0.5 + k);
+      const a = Math.round(220 * (1 - t) * (1 - Math.abs(k) / (w + 1)));
+      if (a < 30) continue;
+      if (a < 90 && !dither(x, y, a / 90)) continue;
+      pc.set(x, y, col(Math.abs(k) < w * 0.35 ? '#ffffff' : '#9fe8ff', a));
+    }
+  }
+  pc.ellipse(40, 23, 3.5, 3.5, (_x, _y, nx, ny) => col(-nx - ny > 0.3 ? '#ffffff' : '#bfe8ff'));
+  return pc;
+}
+
 export function drawStation(kind: StationKind): PixelCanvas {
   const pc = new PixelCanvas(26, 26);
   const c = 13;
-  const color = kind === 'mining' ? '#ffb347' : kind === 'relay' ? '#7ff0ff' : '#b896ff';
+  const color = kind === 'mining' ? '#ffb347' : kind === 'relay' ? '#7ff0ff' : kind === 'orbital' ? '#7bdc6a' : '#b896ff';
   // 고리
   for (let a = 0; a < Math.PI * 2; a += 0.03) {
     pc.set(Math.round(c + Math.cos(a) * 10), Math.round(c + Math.sin(a) * 4), col('#8b9bb0'));
@@ -571,4 +751,10 @@ export const NODE_HUES: Record<NodeKind, string> = {
   derelict: '#57e88f',
   alien: '#ffd56a',
   boss: '#ff5a6a',
+  blackhole: '#ffb347',
+  gasgiant: '#e8b878',
+  supernova: '#ffe8a0',
+  gate: '#7ff0ff',
+  pirate: '#ff5a5a',
+  comet: '#bfe8ff',
 };

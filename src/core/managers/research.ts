@@ -129,6 +129,8 @@ export class ResearchManager {
       if (mg.id === 'orbitalMegacity') m.all += 0.3;
       if (mg.id === 'nexusCore') m.all += 0.5;
     }
+    // 은하 연합 — 모든 생산 +20%
+    if (this.core.state.stage >= 8) m.all += 0.2;
     // 외계 문명 조약 · 거대 천체 전리품
     for (const e of this.core.cosmos?.effects() ?? []) {
       switch (e.type) {

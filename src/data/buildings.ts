@@ -343,7 +343,7 @@ export const BUILDING_LIST: BuildingDef[] = Object.values(BUILDINGS);
 export const SHRINE_SLIME_BONUS = 0.3;
 
 export interface ShipDef {
-  id: 'scout' | 'freighter' | 'colony' | 'explorer' | 'warship';
+  id: 'scout' | 'freighter' | 'colony' | 'explorer' | 'warship' | 'destroyer' | 'cruiser' | 'carrier';
   name: string;
   desc: string;
   cost: ResMap;
@@ -351,14 +351,21 @@ export interface ShipDef {
   tech?: string;
   /** 발견 보너스 */
   luck: number;
+  /** 전투 능력 — 없으면 싸우지 않는 배 */
+  combat?: { atk: number; hp: number; weapon: 'laser' | 'missile' | 'fighter' };
+  /** 모듈 칸 */
+  slots: number;
 }
 
 export const SHIPS: Record<ShipDef['id'], ShipDef> = {
-  scout: { id: 'scout', name: '탐사선', desc: '가볍고 빠른 정찰선. 미지의 좌표를 탐사합니다.', cost: { alloy: 90, circuits: 12, energy: 150 }, speed: 1, luck: 0 },
-  freighter: { id: 'freighter', name: '수송선', desc: '행성 간 항로를 운항하며 자원을 실어 나릅니다.', cost: { alloy: 220, circuits: 30, energy: 250 }, speed: 0.8, tech: 'interplanetaryLogistics', luck: 0 },
-  colony: { id: 'colony', name: '개척선', desc: '새 행성에 식민지를 세우는 거대한 이주선. 사용하면 사라집니다.', cost: { alloy: 450, circuits: 80, bio: 600, gel: 150 }, speed: 0.7, tech: 'colonization', luck: 0 },
-  warship: { id: 'warship', name: '전투함', desc: '포신을 단 무장 우주선. 거대 천체를 공략하고, 대기 중일 땐 해적 습격 방어에 힘을 보태요.', cost: { alloy: 520, circuits: 70, energy: 700 }, speed: 1.1, tech: 'planetaryDefense', luck: 0 },
-  explorer: { id: 'explorer', name: '심우주 탐사선', desc: '워프 엔진을 단 탐사선. 더 빠르고 더 많은 것을 발견합니다.', cost: { alloy: 600, circuits: 120, exotic: 4 }, speed: 2, tech: 'warpTheory', luck: 0.25 },
+  scout: { id: 'scout', name: '탐사선', desc: '가볍고 빠른 정찰선. 미지의 좌표를 탐사합니다.', cost: { alloy: 90, circuits: 12, energy: 150 }, speed: 1, luck: 0, combat: { atk: 6, hp: 30, weapon: 'laser' }, slots: 1 },
+  freighter: { id: 'freighter', name: '수송선', desc: '행성 간 항로를 운항하며 자원을 실어 나릅니다.', cost: { alloy: 220, circuits: 30, energy: 250 }, speed: 0.8, tech: 'interplanetaryLogistics', luck: 0, slots: 1 },
+  colony: { id: 'colony', name: '개척선', desc: '새 행성에 식민지를 세우는 거대한 이주선. 사용하면 사라집니다.', cost: { alloy: 450, circuits: 80, bio: 600, gel: 150 }, speed: 0.7, tech: 'colonization', luck: 0, slots: 0 },
+  warship: { id: 'warship', name: '전투함', desc: '포신을 단 무장 우주선. 거대 천체를 공략하고, 대기 중일 땐 해적 습격 방어에 힘을 보태요.', cost: { alloy: 520, circuits: 70, energy: 700 }, speed: 1.1, tech: 'planetaryDefense', luck: 0, combat: { atk: 45, hp: 160, weapon: 'laser' }, slots: 2 },
+  explorer: { id: 'explorer', name: '심우주 탐사선', desc: '워프 엔진을 단 탐사선. 더 빠르고 더 많은 것을 발견합니다.', cost: { alloy: 600, circuits: 120, exotic: 4 }, speed: 2, tech: 'warpTheory', luck: 0.25, combat: { atk: 18, hp: 70, weapon: 'laser' }, slots: 2 },
+  destroyer: { id: 'destroyer', name: '구축함', desc: '미사일을 잔뜩 실은 빠른 전투함. 레이저 함선에 강해요.', cost: { alloy: 900, circuits: 140, energy: 1200 }, speed: 1.3, tech: 'fleetDoctrine', luck: 0, combat: { atk: 70, hp: 210, weapon: 'missile' }, slots: 2 },
+  cruiser: { id: 'cruiser', name: '순양함', desc: '두꺼운 장갑과 큰 레이저 포를 단 주력함. 전투기에 강해요.', cost: { alloy: 2200, circuits: 380, crystal: 200, exotic: 6 }, speed: 0.9, tech: 'heavyHulls', luck: 0, combat: { atk: 140, hp: 620, weapon: 'laser' }, slots: 3 },
+  carrier: { id: 'carrier', name: '모함', desc: '전투기 편대를 싣고 다니는 거대한 배. 미사일 함선에 강해요.', cost: { alloy: 2600, circuits: 420, bio: 2000, exotic: 8 }, speed: 0.8, tech: 'heavyHulls', luck: 0, combat: { atk: 125, hp: 520, weapon: 'fighter' }, slots: 3 },
 };
 
 export type ShipId = ShipDef['id'];

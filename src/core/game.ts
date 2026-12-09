@@ -1,5 +1,5 @@
 import { EventBus, type ToastMsg } from './events';
-import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, SAVE_VERSION, type GameState, type PlanetState } from './state';
+import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, SAVE_VERSION, type GameState, type PlanetState } from './state';
 import { PlanetManager, CENTER } from './managers/planet';
 import { BuildingManager } from './managers/buildings';
 import { ResourceManager } from './managers/resources';
@@ -16,6 +16,9 @@ import { TerraManager } from './managers/terra';
 import { CosmosManager } from './managers/cosmos';
 import { PrestigeManager } from './managers/prestige';
 import { OnlineManager } from './managers/online';
+import { WarpManager } from './managers/warp';
+import { FleetManager } from './managers/fleet';
+import { FrontierManager } from './managers/frontier';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -54,6 +57,9 @@ export class GameCore {
   readonly cosmos: CosmosManager;
   readonly prestige: PrestigeManager;
   readonly online: OnlineManager;
+  readonly warp: WarpManager;
+  readonly fleet: FleetManager;
+  readonly frontier: FrontierManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -81,8 +87,12 @@ export class GameCore {
     this.cosmos = new CosmosManager(this);
     this.prestige = new PrestigeManager(this);
     this.online = new OnlineManager(this);
+    this.warp = new WarpManager(this);
+    this.fleet = new FleetManager(this);
+    this.frontier = new FrontierManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
     this.cosmos.ensure();
+    this.warp.ensure();
     this.recomputeModifiers();
     if (this.state.slimes.length === 0 && this.state.time === 0) this.initNewGame();
   }
@@ -143,6 +153,8 @@ export class GameCore {
       cosmos: emptyCosmos(),
       meta: emptyMeta(),
       online: emptyOnline(),
+      warp: emptyWarp(),
+      frontier: emptyFrontier(),
       challenge: null,
       story: 's1',
     };
@@ -205,6 +217,8 @@ export class GameCore {
     this.automation.step(dt);
     this.market.step(quiet);
     this.cosmos.step(dt, quiet);
+    this.frontier.step(dt, quiet);
+    this.warp.step(dt);
     this.prestige.step();
     // 건설 진행
     for (const p of st.planets) {
@@ -320,6 +334,7 @@ export class GameCore {
       case 'planets': return mk(req, `행성 ${req.n}개 보유`, st.planets.length, req.n);
       case 'routes': return mk(req, `항로 ${req.n}개`, st.routes.length, req.n);
       case 'stations': return mk(req, `우주 정거장 ${req.n}개`, this.galaxy.stationCount(), req.n);
+      case 'galaxies': return mk(req, `은하 ${req.n}개 개척`, this.warp.count(), req.n);
       case 'building': return mk(req, `${BUILDINGS[req.id as keyof typeof BUILDINGS]?.name} ${req.n}개`, st.planets.reduce((s, p) => s + p.buildings.filter((b) => b.type === req.id).length, 0), req.n);
     }
   }

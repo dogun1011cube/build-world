@@ -48,7 +48,7 @@ export interface SlimeGift {
 export type GiftKind = 'minerals' | 'bio' | 'energy' | 'gel' | 'research';
 export const GIFT_KINDS: GiftKind[] = ['minerals', 'bio', 'energy', 'gel', 'research'];
 const GIFT_BASE: Record<GiftKind, number> = { minerals: 150, bio: 150, energy: 120, gel: 40, research: 60 };
-const STAGE_MULT = [1, 3, 8, 20, 50, 120, 300];
+const STAGE_MULT = [1, 3, 8, 20, 50, 120, 300, 700];
 export const MAX_FRIENDS = 50;
 export const NAME_MAX = 12;
 
@@ -122,6 +122,8 @@ export class OnlineManager {
         megas * 1500 +
         bosses * 1000 +
         allies * 500 +
+        (st.warp?.galaxies.length ?? 0) * 800 +
+        (st.stats.pirateBases ?? 0) * 150 +
         st.meta.earned * 100,
     );
   }

@@ -264,6 +264,8 @@ button:disabled { cursor: not-allowed; }
 .tag { display: inline-block; padding: 1px 5px; font-size: 10px; background: rgba(255, 255, 255, 0.08); color: var(--dim); margin-right: 3px; font-family: var(--font-s); }
 .tag.g { color: var(--green); background: rgba(156, 255, 138, 0.1); }
 .tag.c { color: var(--cyan); background: rgba(127, 240, 255, 0.1); }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--ink); font: inherit; cursor: pointer; text-decoration: underline dotted rgba(255, 255, 255, 0.35); text-underline-offset: 3px; }
+.linkbtn:hover { color: var(--cyan); }
 .tag.y { color: var(--gold); background: rgba(255, 213, 106, 0.12); }
 .tag.r { color: var(--red); background: rgba(255, 122, 122, 0.1); }
 .tag.p { color: var(--purple); background: rgba(184, 150, 255, 0.12); }
