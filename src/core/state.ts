@@ -9,9 +9,10 @@ import type { BossId, CivId } from '../data/cosmos';
 import type { ChallengeId, PerkId } from '../data/prestige';
 import type { ModId, ThemeId, Weapon } from '../data/frontier';
 import type { Formation } from '../data/battle';
+import type { PaintId, TitleId } from '../data/league';
 import type { BSide } from './battle';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export interface BuildingInst {
   id: number;
@@ -352,6 +353,53 @@ export interface GameState {
   frontier: FrontierState;
   /** 함대전 — 진형·함장·방어 준비·전적 */
   pvp: PvpState;
+  /** 랭크 시즌 */
+  league: LeagueState;
+  /** 치장 — 함선 색·깃발·칭호 */
+  style: StyleState;
+  /** 내 연맹 (기기 쪽 기록) */
+  ally: AllyState;
+}
+
+export interface LeagueState {
+  /** 'YYYY-MM' */
+  season: string;
+  lp: number;
+  /** 이번 시즌 최고 점수 */
+  best: number;
+  wins: number;
+  losses: number;
+  /** 지난 시즌 기록 */
+  past: { s: string; lv: number; lp: number }[];
+}
+
+export interface StyleState {
+  paint: PaintId | null;
+  /** 'pattern:색' */
+  flag: string;
+  title: TitleId | null;
+  /** 얻은 치장 'paint:gold' · 'flag:star' · 'title:gold' */
+  owned: string[];
+}
+
+export interface AllyState {
+  id: string | null;
+  name: string;
+  tag: string;
+  flag: string;
+  leader: boolean;
+  /** 아직 올리지 못한 연맹전 점수 */
+  pending: number;
+  /** 보스 공격 — 오늘 날짜와 횟수 */
+  day: string;
+  hits: number;
+  /** 아직 올리지 못한 보스 피해 */
+  pendingDmg: number;
+  /** 보스 보상을 받은 주 */
+  bossWk: string;
+  /** 연맹전 단계 보상 — 주와 받은 단계 수 */
+  tierWk: string;
+  tiers: number;
 }
 
 /** 함대전 한 판의 기록 (다시보기용 입력 포함) */
@@ -372,6 +420,8 @@ export interface BattleRecord {
   a: BSide;
   d: BSide;
   gains: Partial<Record<ResourceId, number>>;
+  /** 랭크 점수 변화 */
+  lp?: number;
   /** 보상이 없었던 까닭 — full: 창고 가득, limit: 오늘 보상 횟수 끝 */
   note?: 'full' | 'limit';
   /** 받은 공격에 이미 복수했는지 */
@@ -454,6 +504,18 @@ export function emptyFrontier(): FrontierState {
 
 export function emptyPvp(): PvpState {
   return { form: 'charge', defForm: 'defend', captain: null, defGroup: 0, decoys: 0, peace: false, lastAttack: 0, day: '', attacks: {}, rewarded: 0, defended: 0, log: [], seen: [] };
+}
+
+export function emptyLeague(): LeagueState {
+  return { season: '', lp: 1000, best: 1000, wins: 0, losses: 0, past: [] };
+}
+
+export function emptyStyle(): StyleState {
+  return { paint: null, flag: 'stripe:4', title: null, owned: [] };
+}
+
+export function emptyAlly(): AllyState {
+  return { id: null, name: '', tag: '', flag: 'stripe:4', leader: false, pending: 0, day: '', hits: 0, pendingDmg: 0, bossWk: '', tierWk: '', tiers: 0 };
 }
 
 export function emptyOnline(): OnlineState {

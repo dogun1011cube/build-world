@@ -184,6 +184,11 @@ export class PrestigeManager {
     next.achievements = [...cur.achievements];
     next.seenHints = [...cur.seenHints];
     next.online = JSON.parse(JSON.stringify(cur.online));
+    // 함대전 기록·하루 횟수·평화 모드, 시즌·치장·연맹은 이어짐 (함장·미끼는 새 섬에서 다시)
+    next.pvp = { ...JSON.parse(JSON.stringify(cur.pvp)), captain: null, decoys: 0 };
+    next.league = JSON.parse(JSON.stringify(cur.league));
+    next.style = JSON.parse(JSON.stringify(cur.style));
+    next.ally = JSON.parse(JSON.stringify(cur.ally));
     next.story = 'prestige';
     next.stats.rebirths = next.meta.runs;
     next.stats.tutorialOff = 1; // 다시 시작해도 튜토리얼은 다시 띄우지 않음

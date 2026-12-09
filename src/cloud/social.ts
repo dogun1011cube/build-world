@@ -6,12 +6,15 @@
  *  gifts/{id}                친구에게 보낸 선물 (받는 사람이 열면 삭제)
  *  trades/{id}               슬라임 교환 제안
  *  battles/{id}              함대전 기록 (방어한 사람이 확인하면 삭제)
+ *  alliances/{id}            연맹 (이름·약칭·깃발·연맹장·인원·주간 점수)
+ *  alliances/{id}/members/{uid}  연맹원 (이번 주 보스 피해·연맹전 점수)
  *
  * 접근 권한은 저장소의 firestore.rules가 지킵니다.
  */
 import type { Account, FB } from './account';
 import type { GiftKind, PlanetSnap, ProfileSummary, SlimeGift } from '../core/managers/online';
 import type { SlimeId } from '../data/slimes';
+import type { AllyInfo, AllyMember } from '../core/managers/ally';
 
 export interface Profile extends ProfileSummary {
   uid: string;
@@ -24,6 +27,12 @@ export interface Profile extends ProfileSummary {
   dpow: number;
   /** 방어 스냅샷 (JSON) */
   def?: string;
+  /** 랭크 시즌과 점수 */
+  season: string;
+  lp: number;
+  title: string;
+  flag: string;
+  allyTag: string;
 }
 
 /** 프로필과 함께 올리는 함대전 정보 */
@@ -31,6 +40,15 @@ export interface PvpPublic {
   def: string;
   dpow: number;
   peace: boolean;
+  season: string;
+  lp: number;
+  /** 시즌 순위표 값 (seasonRank) */
+  rlp: number;
+  title: string;
+  flag: string;
+  paint: string;
+  ally: string;
+  allyTag: string;
 }
 
 export interface BattleDoc {
@@ -70,7 +88,7 @@ export interface TradeDoc {
   t: number;
 }
 
-export type BoardKey = 'score' | 'seeds' | 'beauty';
+export type BoardKey = 'score' | 'seeds' | 'beauty' | 'lp';
 
 const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? x : 0);
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
@@ -93,6 +111,11 @@ function toProfile(uid: string, d: Record<string, unknown>, withSnap = false, wi
     peace: !!d.peace,
     dpow: num(d.dpow),
     def: withDef && typeof d.def === 'string' ? d.def : undefined,
+    season: str(d.season),
+    lp: num(d.lp),
+    title: str(d.title).slice(0, 24),
+    flag: str(d.flag).slice(0, 16),
+    allyTag: str(d.allyTag).slice(0, 4),
   };
 }
 
@@ -141,7 +164,7 @@ export class Social {
 
   board(key: BoardKey, n = 30): Promise<Profile[]> {
     return this.db(async ({ db, fsMod }) => {
-      const q = fsMod.query(fsMod.collection(db, 'profiles'), fsMod.orderBy(key, 'desc'), fsMod.limit(n));
+      const q = fsMod.query(fsMod.collection(db, 'profiles'), fsMod.orderBy(boardField(key), 'desc'), fsMod.limit(n));
       const r = await fsMod.getDocs(q);
       return r.docs.map((d) => toProfile(d.id, d.data()));
     });
@@ -150,7 +173,7 @@ export class Social {
   /** 내 순위 (나보다 높은 사람 수 + 1) */
   rank(key: BoardKey, value: number): Promise<number> {
     return this.db(async ({ db, fsMod }) => {
-      const q = fsMod.query(fsMod.collection(db, 'profiles'), fsMod.where(key, '>', value));
+      const q = fsMod.query(fsMod.collection(db, 'profiles'), fsMod.where(boardField(key), '>', value));
       const r = await fsMod.getCountFromServer(q);
       return r.data().count + 1;
     });
@@ -292,4 +315,141 @@ export class Social {
       await fsMod.deleteDoc(fsMod.doc(db, 'battles', id));
     });
   }
+
+  // ───────── 연맹 ─────────
+
+  /** 연맹 만들기 — 연맹 문서와 내 연맹원 문서를 함께 */
+  createAlliance(a: { name: string; tag: string; flag: string }, me: { name: string; title: string }, wk: string): Promise<string> {
+    return this.db(async ({ db, fsMod }, uid) => {
+      const ref = fsMod.doc(fsMod.collection(db, 'alliances'));
+      const b = fsMod.writeBatch(db);
+      b.set(ref, { name: a.name, tag: a.tag, flag: a.flag, leader: uid, count: 1, wk, score: 0, t: Date.now(), v: 1 });
+      b.set(fsMod.doc(db, 'alliances', ref.id, 'members', uid), { name: me.name, title: me.title, wk, dmg: 0, war: 0, t: Date.now() });
+      await b.commit();
+      return ref.id;
+    });
+  }
+
+  /** 연맹 목록 — 점수 순 */
+  alliances(n = 30): Promise<AllyInfo[]> {
+    return this.db(async ({ db, fsMod }) => {
+      const r = await fsMod.getDocs(fsMod.query(fsMod.collection(db, 'alliances'), fsMod.orderBy('score', 'desc'), fsMod.limit(n)));
+      return r.docs.map((d) => toAlly(d.id, d.data()));
+    });
+  }
+
+  /** 약칭으로 찾기 */
+  allianceByTag(tag: string): Promise<AllyInfo[]> {
+    return this.db(async ({ db, fsMod }) => {
+      const r = await fsMod.getDocs(fsMod.query(fsMod.collection(db, 'alliances'), fsMod.where('tag', '==', tag), fsMod.limit(10)));
+      return r.docs.map((d) => toAlly(d.id, d.data()));
+    });
+  }
+
+  /** 연맹과 연맹원 */
+  alliance(id: string): Promise<{ info: AllyInfo; members: AllyMember[] } | null> {
+    return this.db(async ({ db, fsMod }) => {
+      const [a, m] = await Promise.all([fsMod.getDoc(fsMod.doc(db, 'alliances', id)), fsMod.getDocs(fsMod.collection(db, 'alliances', id, 'members'))]);
+      if (!a.exists()) return null;
+      const members = m.docs.map((d) => {
+        const x = d.data();
+        return { uid: d.id, name: str(x.name) || '?', title: str(x.title), wk: str(x.wk), dmg: num(x.dmg), war: num(x.war), t: num(x.t) };
+      });
+      return { info: toAlly(a.id, a.data()), members };
+    });
+  }
+
+  /** 연맹 들어가기 — 자리가 있을 때만 (인원과 내 문서를 함께) */
+  joinAlliance(id: string, me: { name: string; title: string }, wk: string): Promise<AllyInfo | 'full' | null> {
+    return this.db(({ db, fsMod }, uid) =>
+      fsMod.runTransaction(db, async (tx) => {
+        const ref = fsMod.doc(db, 'alliances', id);
+        const a = await tx.get(ref);
+        if (!a.exists()) return null;
+        const info = toAlly(a.id, a.data());
+        if (info.count >= 20) return 'full' as const;
+        tx.set(fsMod.doc(db, 'alliances', id, 'members', uid), { name: me.name, title: me.title, wk, dmg: 0, war: 0, t: Date.now() });
+        tx.update(ref, { count: info.count + 1 });
+        return { ...info, count: info.count + 1 };
+      }),
+    );
+  }
+
+  /** 연맹 나가기 — 연맹장이면 가장 오래된 연맹원에게 넘기고, 혼자면 연맹을 없앰 */
+  leaveAlliance(id: string): Promise<void> {
+    return this.db(async ({ db, fsMod }, uid) => {
+      const m = await fsMod.getDocs(fsMod.collection(db, 'alliances', id, 'members'));
+      const others = m.docs.filter((d) => d.id !== uid).sort((p, q) => num(p.data().t) - num(q.data().t));
+      await fsMod.runTransaction(db, async (tx) => {
+        const ref = fsMod.doc(db, 'alliances', id);
+        const a = await tx.get(ref);
+        const mine = fsMod.doc(db, 'alliances', id, 'members', uid);
+        if (!a.exists()) {
+          tx.delete(mine);
+          return;
+        }
+        const info = toAlly(a.id, a.data());
+        tx.delete(mine);
+        if (info.count <= 1 || !others.length) tx.delete(ref);
+        else if (info.leader === uid) tx.update(ref, { count: info.count - 1, leader: others[0].id });
+        else tx.update(ref, { count: info.count - 1 });
+      });
+    });
+  }
+
+  /** 연맹장이 내보내기 */
+  kickMember(id: string, member: string): Promise<void> {
+    return this.db(({ db, fsMod }) =>
+      fsMod.runTransaction(db, async (tx) => {
+        const ref = fsMod.doc(db, 'alliances', id);
+        const a = await tx.get(ref);
+        const mref = fsMod.doc(db, 'alliances', id, 'members', member);
+        const m = await tx.get(mref);
+        if (!a.exists() || !m.exists()) return;
+        tx.delete(mref);
+        tx.update(ref, { count: Math.max(1, num(a.data().count) - 1) });
+      }),
+    );
+  }
+
+  setAllianceFlag(id: string, flag: string) {
+    return this.db(async ({ db, fsMod }) => {
+      await fsMod.updateDoc(fsMod.doc(db, 'alliances', id), { flag });
+    });
+  }
+
+  /**
+   * 보스 피해·연맹전 점수 올리기 (주가 바뀌면 새로 셈).
+   * 연맹원이 아니면(쫓겨났거나 연맹이 없어짐) 'gone'
+   */
+  allianceFlush(id: string, me: { name: string; title: string }, wk: string, f: { war: number; dmg: number }): Promise<{ score: number; mine: AllyMember } | 'gone'> {
+    return this.db(({ db, fsMod }, uid) =>
+      fsMod.runTransaction(db, async (tx) => {
+        const ref = fsMod.doc(db, 'alliances', id);
+        const mref = fsMod.doc(db, 'alliances', id, 'members', uid);
+        const [a, m] = [await tx.get(ref), await tx.get(mref)];
+        if (!a.exists() || !m.exists()) return 'gone' as const;
+        const md = m.data();
+        const same = str(md.wk) === wk;
+        const mine: AllyMember = { uid, name: me.name, title: me.title, wk, dmg: (same ? num(md.dmg) : 0) + f.dmg, war: (same ? num(md.war) : 0) + f.war, t: Date.now() };
+        tx.update(mref, { name: mine.name, title: mine.title, wk, dmg: mine.dmg, war: mine.war, t: mine.t });
+        const ad = a.data();
+        let score = str(ad.wk) === wk ? num(ad.score) : 0;
+        if (f.war > 0) {
+          score += f.war;
+          tx.update(ref, { score, wk });
+        }
+        return { score, mine };
+      }),
+    );
+  }
+}
+
+/** 순위표 필드 — 시즌 점수는 시즌이 앞에 붙은 rlp로 줄 세움 */
+function boardField(key: BoardKey): string {
+  return key === 'lp' ? 'rlp' : key;
+}
+
+function toAlly(id: string, d: Record<string, unknown>): AllyInfo {
+  return { id, name: str(d.name) || '?', tag: str(d.tag), flag: str(d.flag), leader: str(d.leader), count: num(d.count), wk: str(d.wk), score: num(d.score) };
 }

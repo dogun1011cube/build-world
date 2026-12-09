@@ -13,6 +13,9 @@ import { TRAITS } from '../data/life';
 import { STAGES } from '../data/planets';
 import { fmt, type ResourceId } from '../data/resources';
 import { playBattle, scoutHTML } from './battleanim';
+import type { PvpPublic } from '../cloud/social';
+import { FLAG_COLORS, FLAG_ORDER, FLAG_PATTERNS, LEAGUES, LP, PAINTS, PAINT_ORDER, TITLES, TITLE_ORDER, seasonKey, seasonName, seasonRank, type FlagPattern, type PaintId, type TitleId } from '../data/league';
+import { flagImg, flagURL, leagueBadge, titleTag } from './flag';
 import { costHTML, esc, ic, resName } from './util';
 
 function ago(t: number): string {
@@ -44,9 +47,23 @@ export class BattleHub {
   }
 
   /** 프로필에 함께 올릴 방어 정보 */
-  publicInfo() {
+  publicInfo(): PvpPublic {
     const side = this.pvp.defenseSide();
-    return { def: JSON.stringify(side), dpow: sidePower(side), peace: this.pvp.st.peace };
+    this.core.league.roll();
+    const st = this.core.state;
+    return {
+      def: JSON.stringify(side),
+      dpow: sidePower(side),
+      peace: this.pvp.st.peace,
+      season: st.league.season,
+      lp: st.league.lp,
+      rlp: seasonRank(st.league.season, st.league.lp),
+      title: st.style.title ?? '',
+      flag: st.style.flag,
+      paint: st.style.paint ?? '',
+      ally: st.ally.id ?? '',
+      allyTag: st.ally.id ? st.ally.tag : '',
+    };
   }
 
   // ───────── 받은 공격 ─────────
@@ -125,7 +142,7 @@ export class BattleHub {
       this.core.toast({ text: '상대가 아직 방어 정보를 올리지 않았어요 (새 버전에서 접속해야 해요)', kind: 'warn' });
       return;
     }
-    const foe: Foe = { uid, name: p.name, stage: p.stage, peace: p.peace };
+    const foe: Foe = { uid, name: p.name, stage: p.stage, peace: p.peace, lp: p.season === seasonKey() ? p.lp : LP.start };
     const prep = this.pvp.prepare(foe, def, { group: this.group, rev: opts.rev, friendly: opts.friendly });
     if (typeof prep === 'string') {
       this.core.toast({ text: prep, kind: 'warn' });
@@ -234,8 +251,83 @@ export class BattleHub {
       case 'pvprev':
         this.revenge(v);
         return true;
+      case 'pvpstyle':
+        this.styleModal();
+        return true;
     }
     return false;
+  }
+
+  // ───────── 치장 ─────────
+
+  /** 함선 색·깃발·칭호 고르기 */
+  styleModal() {
+    const lg = this.core.league;
+    const sty = this.core.state.style;
+    const [fp, fc] = sty.flag.split(':');
+    const lock = (league?: number) => (league != null ? `${LEAGUES[league].name} 리그 도달` : '');
+    const paints = [`<button class="chip ${!sty.paint ? 'on' : ''}" data-a="stpaint" data-v="">기본</button>`]
+      .concat(
+        PAINT_ORDER.map((p) => {
+          const own = lg.owns(`paint:${p}`);
+          return `<button class="chip swatch ${sty.paint === p ? 'on' : ''}" data-a="stpaint" data-v="${p}" ${own ? '' : `disabled title="${esc(lock(PAINTS[p].league))}"`}><i style="background:${PAINTS[p].color}"></i>${esc(PAINTS[p].name)}${own ? '' : ' 🔒'}</button>`;
+        }),
+      )
+      .join('');
+    const patterns = FLAG_ORDER.map((f) => {
+      const own = lg.owns(`flag:${f}`);
+      return `<button class="chip ${fp === f ? 'on' : ''}" data-a="stflag" data-v="${f}" ${own ? '' : `disabled title="${esc(lock(FLAG_PATTERNS[f].league))}"`}><img class="flag" src="${flagURL(`${f}:${fc}`, 1)}" alt=""> ${esc(FLAG_PATTERNS[f].name)}${own ? '' : ' 🔒'}</button>`;
+    }).join('');
+    const colors = FLAG_COLORS.map((c, i) => `<button class="chip swatch ${String(i) === fc ? 'on' : ''}" data-a="stcolor" data-v="${i}" title="색 ${i + 1}"><i style="background:${c}"></i></button>`).join('');
+    const titles = [`<button class="chip ${!sty.title ? 'on' : ''}" data-a="sttitle" data-v="">칭호 없음</button>`]
+      .concat(
+        TITLE_ORDER.map((t) => {
+          const own = lg.owns(`title:${t}`);
+          return `<button class="chip ${sty.title === t ? 'on' : ''}" data-a="sttitle" data-v="${t}" ${own ? '' : 'disabled'} title="${esc(TITLES[t].how)}">${esc(TITLES[t].name)}${own ? '' : ' 🔒'}</button>`;
+        }),
+      )
+      .join('');
+    this.ui.modal({
+      key: 'pvpstyle',
+      cls: 'stylebox',
+      html: `<h3>COSMETICS</h3><h1>치장</h1>
+        <div class="stylepre">${flagImg(sty.flag, 4)}<div><b>${esc(this.hub.st.name || '개척자')}</b>${titleTag(sty.title)}<div class="meta">함대전·순위표·연맹에서 보여요. 능력치는 바뀌지 않아요.</div></div></div>
+        <div class="sect">함선 색</div><div class="chips">${paints}</div>
+        <div class="sect">깃발 무늬</div><div class="chips">${patterns}</div>
+        <div class="sect">깃발 색</div><div class="chips">${colors}</div>
+        <div class="sect">칭호</div><div class="chips">${titles}</div>
+        <p class="meta">🔒 치장은 시즌 리그에 오르거나 연맹 활동으로 얻어요. 한 번 얻으면 시즌이 바뀌어도 남아요.</p>
+        <div class="btnrow"><button class="btn primary" data-a="mclose">닫기</button></div>`,
+      onAction: (a, v) => {
+        let ok = false;
+        if (a === 'stpaint') ok = lg.setPaint((v as PaintId) || null);
+        else if (a === 'stflag') ok = lg.setFlag(`${v as FlagPattern}:${fc}`);
+        else if (a === 'stcolor') ok = lg.setFlag(`${fp}:${v}`);
+        else if (a === 'sttitle') ok = lg.setTitle((v as TitleId) || null);
+        else return true;
+        if (ok) {
+          this.hub.dirtyProfile();
+          this.styleModal();
+          this.hub.changed();
+        }
+        return false;
+      },
+    });
+  }
+
+  /** 시즌 카드 */
+  private seasonCard(): string {
+    const lg = this.core.league;
+    lg.roll();
+    const st = this.core.state.league;
+    const lv = lg.league();
+    const pr = lg.progress();
+    const past = st.past[0];
+    return `<div class="card pvpcard season"><div class="row" style="justify-content:space-between;align-items:center"><span class="tt">${ic('trophy')} ${esc(seasonName(st.season))}</span>${leagueBadge(lv, st.lp)}</div>
+      <div class="pbar"><i style="width:${Math.round(pr.frac * 100)}%;background:${LEAGUES[lv].color}"></i></div>
+      <div class="meta">${pr.next != null ? `${LEAGUES[lv + 1].name}까지 ${pr.next - st.lp}점` : '최고 리그예요!'} · 이번 시즌 ${st.wins}승 ${st.losses}패 · 최고 ${st.best}점${past ? ` · 지난 시즌 ${LEAGUES[past.lv].name}` : ''}</div>
+      <div class="meta">이기면 점수가 오르고(강한 상대일수록 더), 지면 내려가요. 친선전은 그대로예요. 달이 바뀌면 새 시즌이 시작돼요.</div>
+      <div class="btnrow"><button class="btn small" data-a="pvpstyle">${flagImg(this.core.state.style.flag, 1)} 치장 (색·깃발·칭호)</button></div></div>`;
   }
 
   onInput(a: string, t: HTMLInputElement | HTMLSelectElement): boolean {
@@ -261,7 +353,8 @@ export class BattleHub {
     const cap = this.pvp.captain();
     const slimes = [...this.core.state.slimes].sort((p, q) => q.level - p.level || q.evo - p.evo).slice(0, 60);
 
-    let h = `<div class="card pvpcard"><div class="tt">${ic('ship')} 공격 함대 <span class="meta" style="float:right">전력 ${fmt(sidePower(atk))}</span></div>
+    let h = this.seasonCard();
+    h += `<div class="card pvpcard"><div class="tt">${ic('ship')} 공격 함대 <span class="meta" style="float:right">전력 ${fmt(sidePower(atk))}</span></div>
       <div class="meta">출격 편대</div><div class="chips">${chip('pvpgroup', 0, `전체 ${groupN(0)}`, this.group === 0)}${Array.from({ length: GROUPS }, (_, i) => chip('pvpgroup', i + 1, `${i + 1}편대 ${groupN(i + 1)}`, this.group === i + 1)).join('')}</div>
       <div class="meta">${atk.units.length ? `${atk.units.length}척 · ${esc(weaponMix(atk))}` : '대기 중인 전투함이 없어요 — 함대 탭에서 편대를 정하거나 전투함을 만드세요'}</div>
       <div class="meta" style="margin-top:6px">공격 진형</div>${forms('pvpform', st.form)}
@@ -291,7 +384,8 @@ export class BattleHub {
       const err = this.quickError(f.uid);
       const left = this.pvp.attacksLeft(f.uid);
       const fErr = p ? this.pvp.attackError({ uid: f.uid, name: p.name, stage: p.stage, peace: p.peace }, { group: this.group, friendly: true }) : '불러오는 중';
-      h += `<div class="card friend"><div class="row" style="justify-content:space-between"><span class="tt">${esc(f.name)} ${p?.peace ? '<span class="tag peace">평화</span>' : ''}</span><span class="meta">방어 전력 ${p?.dpow ? fmt(p.dpow) : '?'}</span></div>
+      const plv = p && p.season === seasonKey() ? this.core.league.league(p.lp) : 0;
+      h += `<div class="card friend"><div class="row" style="justify-content:space-between"><span class="tt">${p?.flag ? flagImg(p.flag, 1) + ' ' : ''}${p?.allyTag ? `<span class="atag">[${esc(p.allyTag)}]</span>` : ''}${esc(f.name)} ${p ? leagueBadge(plv) : ''} ${p?.peace ? '<span class="tag peace">평화</span>' : ''}</span><span class="meta">방어 전력 ${p?.dpow ? fmt(p.dpow) : '?'}</span></div>
         <div class="meta">${p ? `${p.stage}단계 ${esc(STAGES[p.stage - 1].name)}${p.stage < PVP.minStage ? ' · 초반 보호 중' : ''} · 오늘 남은 공격 ${left}/${PVP.perTarget}` : p === null ? '프로필을 숨겼어요' : '불러오는 중…'}</div>
         ${err ? `<div class="meta" style="color:var(--orange,#ffb347)">${esc(err)}</div>` : ''}
         <div class="btnrow"><button class="btn small gold" data-a="pvpatk" data-v="${f.uid}" ${err || !p || this.hub.busy ? 'disabled' : ''}>${ic('ship')} 공격</button><button class="btn small" data-a="pvpfriendly" data-v="${f.uid}" ${fErr || this.hub.busy ? 'disabled' : ''} title="보상 없는 연습 경기">친선전</button></div></div>`;
@@ -315,7 +409,7 @@ export class BattleHub {
           .map(([k, v]) => `${ic(k)}+${fmt(v as number)}`)
           .join(' ');
         const rev = this.pvp.canRevenge(r) && this.hub.status() === 'ok';
-        return `<div class="card brec ${r.win ? 'win' : 'lose'}"><span class="bi">${r.role === 'atk' ? '⚔' : '🛡'}</span><div class="bt"><b>${esc(r.foeName)}</b> · ${what} <b style="color:${r.win ? 'var(--gold)' : 'var(--red)'}">${res}</b><div class="meta">${ago(r.t)}${gains ? ` · ${gains}` : r.note ? ` · ${esc(noteText(r.note))}` : ''}</div></div>
+        return `<div class="card brec ${r.win ? 'win' : 'lose'}"><span class="bi">${r.role === 'atk' ? '⚔' : '🛡'}</span><div class="bt"><b>${esc(r.foeName)}</b> · ${what} <b style="color:${r.win ? 'var(--gold)' : 'var(--red)'}">${res}</b><div class="meta">${ago(r.t)}${r.lp ? ` · <span style="color:${r.lp > 0 ? 'var(--green,#7ee08a)' : 'var(--red)'}">시즌 ${r.lp > 0 ? '+' : ''}${r.lp}점</span>` : ''}${gains ? ` · ${gains}` : r.note ? ` · ${esc(noteText(r.note))}` : ''}</div></div>
           <div class="btnrow" style="margin:0"><button class="btn tiny" data-a="pvpreplay" data-v="${esc(r.id)}">다시보기</button>${rev ? `<button class="btn tiny danger" data-a="pvprev" data-v="${esc(r.id)}" ${this.hub.busy ? 'disabled' : ''}>복수</button>` : ''}</div></div>`;
       })
       .join('');

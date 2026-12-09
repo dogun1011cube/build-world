@@ -9,6 +9,7 @@ import { WEAPON_NAMES, type Weapon } from '../data/frontier';
 import { SHIPS } from '../data/buildings';
 import { SLIMES, type SlimeId } from '../data/slimes';
 import { TRAITS, type TraitId } from '../data/life';
+import { PAINTS, TITLES, validFlag, type PaintId, type TitleId } from '../data/league';
 
 export type UnitKind = 'ship' | 'tower' | 'decoy';
 
@@ -37,6 +38,10 @@ export interface BSide {
   form: Formation;
   cap: BCaptain | null;
   units: BUnit[];
+  /** 치장 — 함선 색·깃발·칭호 */
+  paint?: PaintId;
+  flag?: string;
+  title?: TitleId;
 }
 
 /** 한 발 — s: 쏜 유닛, t: 맞은 유닛, d: 피해, c: 치명타, m: 빗나감, k: 격파 */
@@ -261,5 +266,10 @@ export function validSide(v: unknown): BSide | null {
       ? { sp: c.sp as SlimeId, evo: Math.floor(num(c.evo, 0, 0, 2)), name: typeof c.name === 'string' ? c.name.slice(0, 16) : '', trait: c.trait as TraitId, lv: Math.floor(num(c.lv, 1, 1, 99)) }
       : null;
   const form: Formation = FORMATIONS[s.form as Formation] ? (s.form as Formation) : 'charge';
-  return { name: typeof s.name === 'string' ? s.name.slice(0, 24) : '?', form, cap, units };
+  const out: BSide = { name: typeof s.name === 'string' ? s.name.slice(0, 24) : '?', form, cap, units };
+  if (PAINTS[s.paint as PaintId]) out.paint = s.paint as PaintId;
+  const flag = validFlag(s.flag);
+  if (flag) out.flag = flag;
+  if (TITLES[s.title as TitleId]) out.title = s.title as TitleId;
+  return out;
 }

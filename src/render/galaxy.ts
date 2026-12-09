@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { App } from '../app';
 import type { GalaxyNode } from '../core/state';
+import { PAINTS } from '../data/league';
 import { BIOMES } from '../data/planets';
 import { texSphere, texHalo, texAsteroids, texNebula, texAnomaly, texDerelict, texUnknown, texStation, texShip, texDot, texMega, texStar, texIcon, texAlien, texBoss, texPirate, texBlackHole, texGasGiant, texSupernova, texGate, texPirateBase, texComet } from './tex';
 import { CIVS, BOSSES, PIRATE } from '../data/cosmos';
@@ -171,6 +172,12 @@ export class GalaxyScene extends Phaser.Scene {
       });
       if (esc.length) this.escorts.set(e.id, esc);
     }
+    // 함선 색 (랭크 시즌 치장)
+    const paint = this.core.state.style?.paint;
+    const tint = paint ? Phaser.Display.Color.HexStringToColor(PAINTS[paint].color).color : null;
+    const dye = (img: Phaser.GameObjects.Image) => (tint != null ? img.setTint(tint) : img.clearTint());
+    for (const img of this.ships.values()) dye(img);
+    for (const l of this.escorts.values()) l.forEach(dye);
     // 다가오는 해적선
     const raid = this.app.galaxyIdx ? null : this.core.state.cosmos.raid;
     if (raid && !this.pirate) this.pirate = this.add.image(0, 0, texPirate()).setScale(PX).setDepth(31);

@@ -25,7 +25,16 @@ service cloud.firestore {
         && request.resource.data.snap is string && request.resource.data.snap.size() < 200000
         // 함대전 방어 정보 (없어도 됨)
         && (!('def' in request.resource.data) || (request.resource.data.def is string && request.resource.data.def.size() < 20000))
-        && (!('peace' in request.resource.data) || request.resource.data.peace is bool);
+        && (!('peace' in request.resource.data) || request.resource.data.peace is bool)
+        // 랭크 시즌·치장·연맹 표시 (없어도 됨)
+        && (!('season' in request.resource.data) || (request.resource.data.season is string && request.resource.data.season.size() <= 8))
+        && (!('lp' in request.resource.data) || (request.resource.data.lp is number && request.resource.data.lp >= 0 && request.resource.data.lp < 100000))
+        && (!('rlp' in request.resource.data) || request.resource.data.rlp is number)
+        && (!('title' in request.resource.data) || (request.resource.data.title is string && request.resource.data.title.size() <= 24))
+        && (!('flag' in request.resource.data) || (request.resource.data.flag is string && request.resource.data.flag.size() <= 16))
+        && (!('paint' in request.resource.data) || (request.resource.data.paint is string && request.resource.data.paint.size() <= 16))
+        && (!('ally' in request.resource.data) || (request.resource.data.ally is string && request.resource.data.ally.size() <= 40))
+        && (!('allyTag' in request.resource.data) || (request.resource.data.allyTag is string && request.resource.data.allyTag.size() <= 4));
 
       // 좋아요 — 문서 id가 누른 사람 uid라서 한 사람당 하나, 자기 자신에게는 못 누름
       match /likes/{from} {
@@ -87,6 +96,89 @@ service cloud.firestore {
         && request.resource.data.friendly is bool
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 't', 'seed', 'a', 'd', 'win', 'rev', 'friendly', 'v']);
       allow delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
+    }
+
+    // 연맹 — 누구나 읽고, 인원(count)은 연맹원 문서가 생기거나 없어질 때만 ±1
+    match /alliances/{aid} {
+      function allyPath() { return /databases/$(database)/documents/alliances/$(aid); }
+      function memberPath(uid) { return /databases/$(database)/documents/alliances/$(aid)/members/$(uid); }
+      function allyOk(d) {
+        return d.name is string && d.name.size() >= 1 && d.name.size() <= 24
+          && d.tag is string && d.tag.size() >= 2 && d.tag.size() <= 4
+          && d.flag is string && d.flag.size() <= 16
+          && d.leader is string
+          && d.count is int && d.count >= 1 && d.count <= 20
+          && d.wk is string && d.wk.size() <= 10
+          && d.score is number && d.score >= 0
+          && d.keys().hasOnly(['name', 'tag', 'flag', 'leader', 'count', 'wk', 'score', 't', 'v']);
+      }
+
+      allow read: if signedIn();
+      // 만들기 — 내가 연맹장, 1명, 0점, 내 연맹원 문서도 함께
+      allow create: if signedIn() && allyOk(request.resource.data)
+        && request.resource.data.leader == me()
+        && request.resource.data.count == 1
+        && request.resource.data.score == 0
+        && existsAfter(memberPath(me()));
+      allow update: if signedIn() && allyOk(request.resource.data) && (
+        // 들어가기 — 내 연맹원 문서가 새로 생기면서 +1
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count'])
+          && request.resource.data.count == resource.data.count + 1
+          && !exists(memberPath(me())) && existsAfter(memberPath(me())))
+        // 나가기 — 내 문서가 없어지면서 -1, 연맹장이면 남은 연맹원에게 넘김
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'leader'])
+          && request.resource.data.count == resource.data.count - 1
+          && exists(memberPath(me())) && !existsAfter(memberPath(me()))
+          && (request.resource.data.leader == resource.data.leader
+            ? resource.data.leader != me()
+            : (resource.data.leader == me() && existsAfter(memberPath(request.resource.data.leader)))))
+        // 내보내기 — 연맹장만, -1
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count'])
+          && resource.data.leader == me()
+          && request.resource.data.count == resource.data.count - 1)
+        // 깃발 — 연맹장만
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flag']) && resource.data.leader == me())
+        // 주간 점수 — 연맹원만, 한 번에 300점까지 (주가 바뀌면 새로)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'wk'])
+          && exists(memberPath(me()))
+          && ((request.resource.data.wk == resource.data.wk
+              && request.resource.data.score > resource.data.score
+              && request.resource.data.score <= resource.data.score + 300)
+            || (request.resource.data.wk != resource.data.wk && request.resource.data.score <= 300)))
+      );
+      // 없애기 — 마지막 연맹원인 연맹장만
+      allow delete: if signedIn() && resource.data.leader == me() && resource.data.count <= 1;
+
+      // 연맹원 — 자기 문서만 쓰고, 이번 주 보스 피해·연맹전 점수는 조금씩만 올라감
+      match /members/{uid} {
+        function memOk(d) {
+          return d.name is string && d.name.size() <= 24
+            && d.title is string && d.title.size() <= 24
+            && d.wk is string && d.wk.size() <= 10
+            && d.dmg is number && d.dmg >= 0
+            && d.war is number && d.war >= 0
+            && d.t is number
+            && d.keys().hasOnly(['name', 'title', 'wk', 'dmg', 'war', 't']);
+        }
+
+        allow read: if signedIn();
+        // 만들기·들어가기 — 0에서 시작하고, 연맹 인원이 함께 +1 (새 연맹이면 1)
+        allow create: if signedIn() && me() == uid && memOk(request.resource.data)
+          && request.resource.data.dmg == 0 && request.resource.data.war == 0
+          && getAfter(allyPath()).data.count == (exists(allyPath()) ? get(allyPath()).data.count + 1 : 1);
+        allow update: if signedIn() && me() == uid && memOk(request.resource.data)
+          && ((request.resource.data.wk == resource.data.wk
+              && request.resource.data.dmg >= resource.data.dmg && request.resource.data.dmg <= resource.data.dmg + 1000000
+              && request.resource.data.war >= resource.data.war && request.resource.data.war <= resource.data.war + 300)
+            || (request.resource.data.wk != resource.data.wk
+              && request.resource.data.dmg <= 1000000 && request.resource.data.war <= 300));
+        // 나가기(본인)·내보내기(연맹장) — 연맹 인원이 함께 -1 (연맹이 없어지면 그대로)
+        allow delete: if signedIn() && (
+          (!exists(allyPath()) && me() == uid)
+          || (exists(allyPath())
+            && (me() == uid || get(allyPath()).data.leader == me())
+            && (!existsAfter(allyPath()) || getAfter(allyPath()).data.count == get(allyPath()).data.count - 1)));
+      }
     }
   }
 }

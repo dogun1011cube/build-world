@@ -7,6 +7,7 @@ import { STAGES } from '../../data/planets';
 import { GROUPS } from '../../data/frontier';
 import type { ResMap } from '../../data/resources';
 import { todayKey } from './online';
+import { WAR_POINTS } from '../../data/league';
 
 /** 상대 정보 — 프로필에서 읽은 것 */
 export interface Foe {
@@ -14,6 +15,8 @@ export interface Foe {
   name: string;
   stage: number;
   peace: boolean;
+  /** 상대 랭크 점수 (이번 시즌) */
+  lp?: number;
 }
 
 /** 아직 반영하지 않은 전투 (보내기에 성공하면 commit) */
@@ -121,11 +124,20 @@ export class PvpManager {
   }
 
   defenseSide(): BSide {
-    return { name: this.name(), form: this.st.defForm, cap: this.captain(), units: [...this.towerUnits(), ...this.defenseShips().map((s) => this.shipUnit(s)), ...this.decoyUnits()] };
+    return this.dress({ name: this.name(), form: this.st.defForm, cap: this.captain(), units: [...this.towerUnits(), ...this.defenseShips().map((s) => this.shipUnit(s)), ...this.decoyUnits()] });
   }
 
   attackSide(group = 0): BSide {
-    return { name: this.name(), form: this.st.form, cap: this.captain(), units: this.attackShips(group).map((s) => this.shipUnit(s)) };
+    return this.dress({ name: this.name(), form: this.st.form, cap: this.captain(), units: this.attackShips(group).map((s) => this.shipUnit(s)) });
+  }
+
+  /** 치장(함선 색·깃발·칭호)을 입힘 */
+  private dress(side: BSide): BSide {
+    const st = this.core.state.style;
+    if (st.paint) side.paint = st.paint;
+    side.flag = st.flag;
+    if (st.title) side.title = st.title;
+    return side;
   }
 
   // ───────── 준비 ─────────
@@ -226,7 +238,10 @@ export class PvpManager {
     const win = p.result.win;
     let gains: ResMap = {};
     let note: BattleRecord['note'];
+    let lp: number | undefined;
     if (!p.friendly) {
+      lp = this.core.league.onBattle('atk', win, p.foe.lp);
+      if (win) this.core.ally.addWar(WAR_POINTS[p.rev ? 'revenge' : 'pvpWin']);
       this.st.attacks[p.foe.uid] = (this.st.attacks[p.foe.uid] ?? 0) + (p.rev ? 0 : 1);
       this.st.lastAttack = now;
       if (this.st.rewarded < PVP.rewardedAttacks) {
@@ -245,6 +260,7 @@ export class PvpManager {
     const rec: BattleRecord = { id, t: now, role: 'atk', foe: p.foe.uid, foeName: p.foe.name, win, rev: p.rev, seed: p.seed, a: p.a, d: p.d, gains };
     if (p.friendly) rec.friendly = true;
     if (note) rec.note = note;
+    if (lp != null) rec.lp = lp;
     this.push(rec);
     this.core.achievements.check();
     this.core.events.emit('pvp');
@@ -270,7 +286,10 @@ export class PvpManager {
     const win = !result.win;
     let gains: ResMap = {};
     let note: BattleRecord['note'];
+    let lp: number | undefined;
     if (!b.friendly) {
+      lp = this.core.league.onBattle('def', win);
+      if (win) this.core.ally.addWar(WAR_POINTS.defWin);
       if (win && this.st.defended < PVP.rewardedDefenses) {
         this.st.defended++;
         gains = this.core.res.add(battleReward(this.core.state.stage, this.ratio(d, a), PVP.defendShare));
@@ -281,6 +300,7 @@ export class PvpManager {
     const rec: BattleRecord = { id: b.id, t: b.t || Date.now(), role: 'def', foe: b.from, foeName: b.fromName || '?', win, rev: !!b.rev, seed: b.seed >>> 0, a, d, gains };
     if (b.friendly) rec.friendly = true;
     if (note) rec.note = note;
+    if (lp != null) rec.lp = lp;
     this.push(rec);
     this.core.achievements.check();
     this.core.events.emit('pvp');
@@ -336,6 +356,7 @@ export class PvpManager {
       if (x.friendly) r.friendly = true;
       if (x.revenged) r.revenged = true;
       if (x.note === 'full' || x.note === 'limit') r.note = x.note;
+      if (typeof x.lp === 'number' && isFinite(x.lp)) r.lp = Math.max(-99, Math.min(99, Math.round(x.lp)));
       out.push(r);
     }
     return out;

@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, emptyPvp, type GameState, type CosmosState, type MetaState, type OnlineState, type Settings, type WarpState, type FrontierState, type PvpState, type GalaxyNode, type Ship } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, emptyPvp, emptyLeague, emptyStyle, emptyAlly, type GameState, type CosmosState, type MetaState, type OnlineState, type Settings, type WarpState, type FrontierState, type PvpState, type LeagueState, type StyleState, type AllyState, type GalaxyNode, type Ship } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -14,6 +14,7 @@ import { NODE_KIND_NAMES } from '../data/planets';
 import { SHIPS } from '../data/buildings';
 import { FORMATIONS, BATTLE, type Formation } from '../data/battle';
 import { PvpManager } from './managers/pvp';
+import { LEAGUES, PAINTS, TITLES, FLAG_PATTERNS, validFlag, type PaintId, type TitleId, type FlagPattern } from '../data/league';
 
 export const SAVE_KEY = 'buildworld.save';
 const BACKUP_KEY = 'buildworld.save.backup';
@@ -205,6 +206,9 @@ export class SaveManager {
       warp: validWarp(s.warp),
       frontier: validFrontier(s.frontier),
       pvp: validPvp(s.pvp),
+      league: validLeague(s.league),
+      style: validStyle(s.style),
+      ally: validAlly(s.ally),
     };
     // 열지 않은 은하의 천체는 버림
     const opened = new Set([0, ...st.warp.galaxies.map((w) => w.g)]);
@@ -391,6 +395,56 @@ function validPvp(v: any): PvpState {
   out.defended = num(v.defended, 0, 0, 999) | 0;
   out.log = PvpManager.validLog(v.log);
   out.seen = arr<any>(v.seen).filter((x) => typeof x === 'string').slice(-60);
+  return out;
+}
+
+function validLeague(v: any): LeagueState {
+  const out = emptyLeague();
+  if (!v || typeof v !== 'object') return out;
+  out.season = typeof v.season === 'string' && /^\d{4}-\d{2}$/.test(v.season) ? v.season : '';
+  out.lp = Math.round(num(v.lp, 1000, 0, 99999));
+  out.best = Math.max(out.lp, Math.round(num(v.best, out.lp, 0, 99999)));
+  out.wins = num(v.wins, 0, 0) | 0;
+  out.losses = num(v.losses, 0, 0) | 0;
+  out.past = arr<any>(v.past)
+    .filter((p) => p && typeof p.s === 'string')
+    .slice(0, 12)
+    .map((p) => ({ s: String(p.s).slice(0, 7), lv: num(p.lv, 0, 0, LEAGUES.length - 1) | 0, lp: Math.round(num(p.lp, 0, 0, 99999)) }));
+  return out;
+}
+
+function validStyle(v: any): StyleState {
+  const out = emptyStyle();
+  if (!v || typeof v !== 'object') return out;
+  out.owned = arr<any>(v.owned).filter((id, i, a) => {
+    if (typeof id !== 'string' || a.indexOf(id) !== i) return false;
+    const [k, x] = id.split(':');
+    return (k === 'paint' && PAINTS[x as PaintId]) || (k === 'title' && TITLES[x as TitleId]) || (k === 'flag' && FLAG_PATTERNS[x as FlagPattern]);
+  });
+  const owns = (kind: string, x: string, free: boolean) => free || out.owned.includes(`${kind}:${x}`);
+  out.paint = PAINTS[v.paint as PaintId] && owns('paint', v.paint, PAINTS[v.paint as PaintId].league == null) ? v.paint : null;
+  const f = validFlag(v.flag);
+  out.flag = f && owns('flag', f.split(':')[0], FLAG_PATTERNS[f.split(':')[0] as FlagPattern].league == null) ? f : out.flag;
+  out.title = TITLES[v.title as TitleId] && out.owned.includes(`title:${v.title}`) ? v.title : null;
+  return out;
+}
+
+function validAlly(v: any): AllyState {
+  const out = emptyAlly();
+  if (!v || typeof v !== 'object') return out;
+  const s = (x: unknown, n: number) => (typeof x === 'string' ? x.slice(0, n) : '');
+  out.id = typeof v.id === 'string' && v.id ? v.id.slice(0, 64) : null;
+  out.name = s(v.name, 16);
+  out.tag = s(v.tag, 4);
+  out.flag = validFlag(v.flag) ?? out.flag;
+  out.leader = !!v.leader && !!out.id;
+  out.pending = num(v.pending, 0, 0, 5000) | 0;
+  out.pendingDmg = Math.round(num(v.pendingDmg, 0, 0, 1e9));
+  out.day = s(v.day, 10);
+  out.hits = num(v.hits, 0, 0, 99) | 0;
+  out.bossWk = s(v.bossWk, 8);
+  out.tierWk = s(v.tierWk, 8);
+  out.tiers = num(v.tiers, 0, 0, 9) | 0;
   return out;
 }
 

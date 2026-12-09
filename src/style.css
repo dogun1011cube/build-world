@@ -706,3 +706,20 @@ body.photo #topbar, body.photo #dock, body.photo #panel, body.photo #info, body.
 .brec.lose .bi { color: var(--red); }
 .brec .bt { flex: 1; min-width: 0; }
 .tag.peace { color: #9cff8a; }
+
+/* ───────── 연맹·시즌·치장 ───────── */
+img.flag { image-rendering: pixelated; vertical-align: -2px; }
+.lbadge { display: inline-block; padding: 1px 6px; font-size: 11px; color: #10131c; background: var(--lc); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 -2px 0 rgba(0, 0, 0, 0.18); white-space: nowrap; }
+.ttag { display: inline-block; margin-left: 5px; padding: 0 5px; font-size: 10px; color: var(--gold); box-shadow: 0 0 0 1px rgba(255, 213, 106, 0.45); vertical-align: 1px; white-space: nowrap; }
+.atag { color: var(--cyan); margin-right: 3px; }
+.chip.swatch i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.chip img.flag { vertical-align: -3px; }
+.card.season .pbar { margin: 6px 0 4px; }
+.mbox.stylebox { max-width: 520px; }
+
+.stylepre { display: flex; gap: 10px; align-items: center; padding: 8px; background: rgba(0, 0, 0, 0.25); box-shadow: 0 0 0 1px var(--out); margin-bottom: 6px; text-align: left; }
+.card.ally .tt img.flag { vertical-align: -4px; }
+.allyboss .bossimg { width: 84px; image-rendering: pixelated; }
+.pbar.boss i { background: linear-gradient(90deg, #ff5a6a, #ffb347); }
+.kv.done span:first-child { color: var(--gold); }
+.bside b img.flag { vertical-align: -1px; }

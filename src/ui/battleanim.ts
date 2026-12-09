@@ -11,6 +11,8 @@ import type { Weapon } from '../data/frontier';
 import { drawShip } from '../art/space';
 import { fmt } from '../data/resources';
 import { esc, ic, slimeURL } from './util';
+import { PAINTS, type PaintId } from '../data/league';
+import { flagImg, titleTag } from './flag';
 
 const W = 480;
 const H = 270;
@@ -101,11 +103,28 @@ function decoy(): HTMLCanvasElement {
   });
 }
 
-function unitSprite(u: BUnit, right: boolean): HTMLCanvasElement {
+/** 함선 색 칠하기 — 명암은 그대로 두고 색만 곱해요 */
+function dye(src: HTMLCanvasElement, color: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = color;
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(src, 0, 0);
+  return c;
+}
+
+function unitSprite(u: BUnit, right: boolean, paint?: string): HTMLCanvasElement {
   if (u.k === 'tower') return sprite('turret', turret);
   if (u.k === 'decoy') return sprite('decoy', decoy);
-  const base = sprite(`ship:${u.t}`, () => drawShip(u.t as never).toCanvas(S));
-  return right ? sprite(`ship:${u.t}:flip`, () => flip(base)) : base;
+  const raw = sprite(`ship:${u.t}`, () => drawShip(u.t as never).toCanvas(S));
+  const p = paint && PAINTS[paint as PaintId] ? paint : '';
+  const base = p ? sprite(`ship:${u.t}:${p}`, () => dye(raw, PAINTS[p as PaintId].color)) : raw;
+  return right ? sprite(`ship:${u.t}:${p}:flip`, () => flip(base)) : base;
 }
 
 /** 유닛 자리 — 공격 측은 왼쪽, 방어 측은 오른쪽 */
@@ -153,7 +172,7 @@ export function playBattle(ui: UI, rec: BattleRecord, opts: Partial<PlayOpts> = 
   const id = `b${++uid}`;
   const myWin = role === 'atk' ? res.win : !res.win;
   const sideHead = (s: BSide, cls: string) =>
-    `<div class="bside ${cls}">${s.cap ? `<img class="sico" src="${slimeURL(s.cap.sp, s.cap.evo, 2)}" alt="" title="${esc(captainText(s.cap))}">` : ''}<div><b>${esc(s.name)}</b><div class="meta">${FORMATIONS[s.form].name} · 전력 ${fmt(sidePower(s))}</div></div></div>`;
+    `<div class="bside ${cls}">${s.cap ? `<img class="sico" src="${slimeURL(s.cap.sp, s.cap.evo, 2)}" alt="" title="${esc(captainText(s.cap))}">` : ''}<div><b>${s.flag ? flagImg(s.flag, 1) + ' ' : ''}${esc(s.name)}</b>${titleTag(s.title)}<div class="meta">${FORMATIONS[s.form].name} · 전력 ${fmt(sidePower(s))}</div></div></div>`;
   const gains = Object.entries(rec.gains)
     .filter(([, v]) => (v as number) > 0)
     .map(([k, v]) => `<span>${ic(k)} +${fmt(v as number)}</span>`)
@@ -291,7 +310,7 @@ export function playBattle(ui: UI, rec: BattleRecord, opts: Partial<PlayOpts> = 
       side.units.forEach((u, i) => {
         const p = pos[i];
         if (!p) return;
-        const sp = unitSprite(u, right);
+        const sp = unitSprite(u, right, side.paint ?? undefined);
         const dead = hp[i] <= 0;
         const shake = now - hit[i] < 0.15 ? (Math.random() < 0.5 ? -1 : 1) * 2 : 0;
         g.globalAlpha = dead ? 0.22 : 1;

@@ -1,4 +1,5 @@
 import type { GameCore } from '../game';
+import { WAR_POINTS } from '../../data/league';
 import type { GalaxyNode, Ship } from '../state';
 import { CIVS, PIRATE_NAMES } from '../../data/cosmos';
 import { FRONTIER, WEAPON_NAMES, pirateLoot, type Weapon } from '../../data/frontier';
@@ -176,6 +177,7 @@ export class FrontierManager {
       killed = true;
       gains = this.core.res.add(pirateLoot(p.lv, node.g ?? 0));
       this.stat('pirateBases');
+      this.core.ally.addWar(WAR_POINTS.pirate);
       text.push(`${node.name}을(를) 무너뜨렸어요! 노획: ${resText(gains)}`);
       delete node.pirate;
       node.kind = 'derelict';

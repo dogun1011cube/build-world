@@ -1,5 +1,5 @@
 import { EventBus, type ToastMsg } from './events';
-import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, emptyPvp, SAVE_VERSION, type GameState, type PlanetState } from './state';
+import { defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, emptyPvp, emptyLeague, emptyStyle, emptyAlly, SAVE_VERSION, type GameState, type PlanetState } from './state';
 import { PlanetManager, CENTER } from './managers/planet';
 import { BuildingManager } from './managers/buildings';
 import { ResourceManager } from './managers/resources';
@@ -20,6 +20,8 @@ import { WarpManager } from './managers/warp';
 import { FleetManager } from './managers/fleet';
 import { FrontierManager } from './managers/frontier';
 import { PvpManager } from './managers/pvp';
+import { LeagueManager } from './managers/league';
+import { AllyManager } from './managers/ally';
 import { SaveManager } from './save';
 import { STAGES, type Requirement } from '../data/planets';
 import { TECH_MAP } from '../data/research';
@@ -62,6 +64,8 @@ export class GameCore {
   readonly fleet: FleetManager;
   readonly frontier: FrontierManager;
   readonly pvp: PvpManager;
+  readonly league: LeagueManager;
+  readonly ally: AllyManager;
   mods!: Modifiers;
   /** 디버그용 배속 */
   speed = 1;
@@ -93,6 +97,8 @@ export class GameCore {
     this.fleet = new FleetManager(this);
     this.frontier = new FrontierManager(this);
     this.pvp = new PvpManager(this);
+    this.league = new LeagueManager(this);
+    this.ally = new AllyManager(this);
     if (!this.state.nodes.length) this.state.nodes = GalaxyManager.generate(this.state.seed, this.state.planets[0].id);
     this.cosmos.ensure();
     this.warp.ensure();
@@ -159,6 +165,9 @@ export class GameCore {
       warp: emptyWarp(),
       frontier: emptyFrontier(),
       pvp: emptyPvp(),
+      league: emptyLeague(),
+      style: emptyStyle(),
+      ally: emptyAlly(),
       challenge: null,
       story: 's1',
     };

@@ -8,12 +8,15 @@ import { STAGES } from '../data/planets';
 import { fmt } from '../data/resources';
 import { esc, ic, slimeURL, resName } from './util';
 import { BattleHub } from './pvpui';
+import { AllyHub } from './allyui';
+import { seasonKey, seasonRank } from '../data/league';
+import { flagImg, leagueBadge, titleTag } from './flag';
 
-export type OnTab = 'friends' | 'rank' | 'mail' | 'battle';
+export type OnTab = 'friends' | 'rank' | 'mail' | 'battle' | 'ally';
 
 const PUBLISH_EVERY = 120_000;
 const MAIL_EVERY = 60_000;
-const BOARD_NAMES: Record<BoardKey, string> = { score: '종합 점수', seeds: '별의 씨앗', beauty: '아름다움' };
+const BOARD_NAMES: Record<BoardKey, string> = { score: '종합 점수', seeds: '별의 씨앗', beauty: '아름다움', lp: '시즌 리그' };
 
 function onlineError(e: unknown): string {
   const code = (e as { code?: string })?.code ?? '';
@@ -59,9 +62,12 @@ export class OnlineHub {
   private _social: Social | null = null;
   /** 함대전 탭 */
   readonly battle: BattleHub;
+  /** 연맹 탭 */
+  readonly ally: AllyHub;
 
   constructor(public ui: UI) {
     this.battle = new BattleHub(this);
+    this.ally = new AllyHub(this);
   }
 
   get core(): GameCore {
@@ -98,6 +104,11 @@ export class OnlineHub {
     return this.status() === 'ok' ? this.gifts.length + this.incoming.length + this.battle.fresh : 0;
   }
 
+  /** 치장·연맹이 바뀌면 프로필을 곧 다시 올림 */
+  dirtyProfile() {
+    this.lastPublish = Math.min(this.lastPublish, Date.now() - PUBLISH_EVERY + 3000);
+  }
+
   /** 5초마다 — 프로필 갱신과 우편함 확인 */
   tick() {
     if (this.status() !== 'ok' || (window as unknown as { __noSave?: boolean }).__noSave) return;
@@ -116,6 +127,7 @@ export class OnlineHub {
     this.mailAt = this.boardAt = this.friendsAt = this.lastPublish = 0;
     this.err = '';
     this.draft = null;
+    this.ally.reset();
   }
 
   changed() {
@@ -205,9 +217,15 @@ export class OnlineHub {
   async refreshBoard() {
     await this.run(async () => {
       const key = this.boardKey;
-      this.board = await this.social.board(key, 30);
-      const mine = this.core.online.summary()[key];
-      this.myRank = await this.social.rank(key, mine);
+      if (key === 'lp') {
+        // 지난 시즌 점수는 빼고 (이번 시즌 사람이 30명보다 적을 때)
+        const season = seasonKey();
+        this.board = (await this.social.board(key, 30)).filter((p) => p.season === season);
+        this.myRank = await this.social.rank(key, seasonRank(season, this.core.state.league.lp));
+      } else {
+        this.board = await this.social.board(key, 30);
+        this.myRank = await this.social.rank(key, this.core.online.summary()[key]);
+      }
       this.boardAt = Date.now();
     });
   }
@@ -242,6 +260,11 @@ export class OnlineHub {
     }
     // 받은 함대전 기록 (보안 규칙이 아직 없으면 조용히 넘어감)
     await this.battle.checkIncoming();
+    // 연맹 — 쌓인 점수 올리기, 가끔 새로 읽기
+    if (this.core.ally.joined) {
+      if (Date.now() - this.ally.at > 5 * 60_000) await this.ally.refresh();
+      else await this.ally.flush();
+    }
     this.changed();
   }
 
@@ -547,7 +570,8 @@ export class OnlineHub {
         void this.refreshBoard();
         return true;
       case 'onreload':
-        if (this.tab === 'rank') void this.refreshBoard();
+        if (this.tab === 'ally') void this.ally.refresh(false);
+        else if (this.tab === 'rank') void this.refreshBoard();
         else if (this.tab === 'mail') void this.refreshMail();
         else void this.refreshFriends();
         return true;
@@ -570,7 +594,7 @@ export class OnlineHub {
         void this.settle(v);
         return true;
     }
-    return this.battle.act(a, v);
+    return this.battle.act(a, v) || this.ally.act(a, v);
   }
 
   onInput(a: string, t: HTMLInputElement | HTMLSelectElement) {
@@ -590,6 +614,7 @@ export class OnlineHub {
     if (tab === 'friends' && now - this.friendsAt > 60_000) void this.refreshFriends();
     if (tab === 'mail' && now - this.mailAt > 15_000) void this.refreshMail();
     if (tab === 'battle' && now - this.friendsAt > 60_000) void this.refreshFriends();
+    if (tab === 'ally' && now - Math.max(this.ally.at, this.ally.listAt) > 30_000) void this.ally.refresh();
     if (tab === 'mail' || tab === 'battle') this.battle.fresh = 0;
   }
 
@@ -616,11 +641,12 @@ export class OnlineHub {
       ];
     }
     const n = this.unread();
-    const tabs = tabBtn('online', 'friends', '친구', this.st.friends.length || undefined) + tabBtn('online', 'battle', '함대전') + tabBtn('online', 'rank', '순위') + tabBtn('online', 'mail', '우편함', n || undefined);
+    const tabs = tabBtn('online', 'friends', '친구', this.st.friends.length || undefined) + tabBtn('online', 'battle', '함대전') + tabBtn('online', 'ally', '연맹') + tabBtn('online', 'rank', '순위') + tabBtn('online', 'mail', '우편함', n || undefined);
     let c = this.err ? `<div class="card warnbox"><div class="ds" style="color:var(--red)">${ic('warn')} ${esc(this.err)}</div></div>` : '';
     if (this.tab === 'rank') c += this.renderRank();
     else if (this.tab === 'mail') c += this.renderMail();
     else if (this.tab === 'battle') c += this.battle.render();
+    else if (this.tab === 'ally') c += this.ally.render();
     else c += this.renderFriends();
     return [tabs, c];
   }
@@ -640,7 +666,7 @@ export class OnlineHub {
     for (const f of this.st.friends) {
       const p = this.friendInfo.get(f.uid);
       const canGift = this.core.online.canGift(f.uid);
-      h += `<div class="card friend"><div class="row" style="justify-content:space-between"><span class="tt">${esc(f.name)}</span><button class="btn tiny ghost" data-a="ondel" data-v="${f.uid}" title="삭제">✕</button></div>
+      h += `<div class="card friend"><div class="row" style="justify-content:space-between"><span class="tt">${p?.flag ? flagImg(p.flag, 1) + ' ' : ''}${p?.allyTag ? `<span class="atag">[${esc(p.allyTag)}]</span>` : ''}${esc(f.name)}${titleTag(p?.title)}</span><button class="btn tiny ghost" data-a="ondel" data-v="${f.uid}" title="삭제">✕</button></div>
         <div class="meta">${p ? `${p.stage}단계 ${esc(STAGES[p.stage - 1].name)} · 점수 ${fmt(p.score)} · 슬라임 ${p.slimes} · ${ago(p.t)} 접속` : p === null ? '프로필을 숨겼어요' : '불러오는 중…'}</div>
         <div class="btnrow"><button class="btn small primary" data-a="onvisit" data-v="${f.uid}" ${p === null || this.busy ? 'disabled' : ''}>${ic('planet')} 구경</button><button class="btn small" data-a="ontrade" data-v="${f.uid}">${ic('slime')} 슬라임 보내기</button></div>
         <div class="gifts"><span class="meta">${canGift ? '오늘의 선물:' : '오늘 선물을 보냈어요'}</span>${GIFT_KINDS.map((k) => `<button class="btn tiny" data-a="ongift" data-v="${f.uid}|${k}" title="${resName(k)}" ${canGift && !this.busy ? '' : 'disabled'}>${ic(k)}</button>`).join('')}</div>
@@ -664,16 +690,17 @@ export class OnlineHub {
     const me = this.account?.user?.uid;
     const key = this.boardKey;
     let h = `<div class="chips">${(Object.keys(BOARD_NAMES) as BoardKey[]).map((k) => `<button class="chip ${k === key ? 'on' : ''}" data-a="onboard" data-v="${k}">${BOARD_NAMES[k]}</button>`).join('')}<button class="chip" data-a="onreload" ${this.busy ? 'disabled' : ''}>새로고침</button></div>`;
-    const mine = this.core.online.summary()[key];
-    h += `<div class="card me"><div class="kv"><span>내 순위</span><span style="color:var(--gold)">${this.myRank ? `${this.myRank}위` : '—'} · ${BOARD_NAMES[key]} ${fmt(mine)}</span></div><div class="meta">순위는 2분마다 올라가는 프로필 기준이에요</div></div>`;
+    const lpBoard = key === 'lp';
+    const mine = lpBoard ? this.core.state.league.lp : this.core.online.summary()[key];
+    h += `<div class="card me"><div class="kv"><span>내 순위</span><span style="color:var(--gold)">${this.myRank ? `${this.myRank}위` : '—'} · ${lpBoard ? leagueBadge(this.core.league.league(), mine) : `${BOARD_NAMES[key]} ${fmt(mine)}`}</span></div><div class="meta">순위는 2분마다 올라가는 프로필 기준이에요${lpBoard ? ' · 이번 달 시즌만 세요' : ''}</div></div>`;
     if (!this.board) return h + `<div class="card"><div class="ds">불러오는 중…</div></div>`;
     if (!this.board.length) return h + `<div class="card"><div class="ds">아직 아무도 없어요</div></div>`;
     h += `<div class="board">`;
     this.board.forEach((p, i) => {
       const isMe = p.uid === me;
       const friend = this.core.online.isFriend(p.uid);
-      h += `<div class="brow ${isMe ? 'me' : ''} ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rk">${i + 1}</span><div class="bn"><b>${esc(p.name)}</b>${isMe ? ' <span class="tag g">나</span>' : friend ? ' <span class="tag y">친구</span>' : ''}<div class="meta">${p.stage}단계 · 슬라임 ${p.slimes} · 도감 ${p.species}종${p.runs ? ` · 새로운 시작 ${p.runs}번` : ''}</div></div>
-        <span class="bv">${fmt(p[key])}</span><span class="bb"><button class="btn tiny" data-a="onvisit" data-v="${p.uid}" title="구경">${ic('planet')}</button>${!isMe && !friend ? `<button class="btn tiny" data-a="onaddp" data-v="${p.uid}" title="친구 추가">${ic('friends')}</button>` : ''}</span></div>`;
+      h += `<div class="brow ${isMe ? 'me' : ''} ${i < 3 ? 'top' + (i + 1) : ''}"><span class="rk">${i + 1}</span><div class="bn"><b>${p.flag ? flagImg(p.flag, 1) + ' ' : ''}${p.allyTag ? `<span class="atag">[${esc(p.allyTag)}]</span>` : ''}${esc(p.name)}</b>${titleTag(p.title)}${isMe ? ' <span class="tag g">나</span>' : friend ? ' <span class="tag y">친구</span>' : ''}<div class="meta">${p.stage}단계 · 슬라임 ${p.slimes} · 도감 ${p.species}종${p.runs ? ` · 새로운 시작 ${p.runs}번` : ''}</div></div>
+        <span class="bv">${lpBoard ? leagueBadge(this.core.league.league(p.lp), p.lp) : fmt(p[key as Exclude<BoardKey, 'lp'>])}</span><span class="bb"><button class="btn tiny" data-a="onvisit" data-v="${p.uid}" title="구경">${ic('planet')}</button>${!isMe && !friend ? `<button class="btn tiny" data-a="onaddp" data-v="${p.uid}" title="친구 추가">${ic('friends')}</button>` : ''}</span></div>`;
     });
     return h + `</div>`;
   }

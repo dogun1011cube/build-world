@@ -81,5 +81,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'admiral', name: '제독', desc: '함대전 10번 이기기', cond: { type: 'stat', key: 'pvpWins', n: 10 }, reward: { exotic: 60, crystal: 2000 }, major: true },
   { id: 'bulwark', name: '난공불락', desc: '받은 공격을 5번 막아 내기', cond: { type: 'stat', key: 'pvpDefWins', n: 5 }, reward: { alloy: 6000, crystal: 1500 } },
   { id: 'avenger', name: '되갚아 주마', desc: '복수전 한 번 치르기', cond: { type: 'stat', key: 'pvpRevenge', n: 1 }, reward: { circuits: 800 } },
+  { id: 'allyJoin', name: '한 깃발 아래', desc: '연맹에 들어가거나 만들기', cond: { type: 'stat', key: 'allianceJoined', n: 1 }, reward: { alloy: 2000, circuits: 300 } },
+  { id: 'allyBoss', name: '공동 전선', desc: '연맹 보스 처치 보상 받기', cond: { type: 'stat', key: 'allyBosses', n: 1 }, reward: { crystal: 1500, exotic: 20 } },
+  { id: 'goldLeague', name: '황금의 함대', desc: '랭크 시즌 골드 리그 도달', cond: { type: 'stat', key: 'bestLeague', n: 2 }, reward: { exotic: 40 } },
+  { id: 'diamondLeague', name: '은하의 별', desc: '랭크 시즌 다이아 리그 도달', cond: { type: 'stat', key: 'bestLeague', n: 4 }, reward: { exotic: 120 }, major: true },
   { id: 'collectorAll', name: '완벽한 도감', desc: '슬라임 17종 모두 발견하기', cond: { type: 'species', n: 17 }, reward: { exotic: 100 }, major: true },
 ];

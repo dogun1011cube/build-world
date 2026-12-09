@@ -188,6 +188,10 @@ export const DATA = {
     admiral: ['Admiral', 'Win 10 fleet battles'],
     bulwark: ['Impregnable', 'Repel 5 attacks'],
     avenger: ['Payback', 'Fight a revenge battle'],
+    allyJoin: ['Under One Banner', 'Join or found an alliance'],
+    allyBoss: ['United Front', 'Claim an alliance boss reward'],
+    goldLeague: ['Golden Fleet', 'Reach Gold league in a ranked season'],
+    diamondLeague: ['Star of the Galaxy', 'Reach Diamond league in a ranked season'],
   } as Record<string, Pair>,
   tr: {
     diligent: ['Diligent', 'Work +15%'],
@@ -269,6 +273,12 @@ export const UI: Record<string, string> = {
   함대전: 'Fleet Battle', '공격 함대': 'Attack fleet', '방어 준비': 'Defense', '출격 편대': 'Sortie group', '공격 진형': 'Attack formation', '방어 진형': 'Defense formation', '방어 함대': 'Defense fleet',
   돌격: 'Charge', 포위: 'Encircle', 방어: 'Defend', '함장 없음': 'No captain', '미끼 위성': 'Decoy satellite', 띄우기: 'Launch', '평화 모드': 'Peace mode', 켜기: 'On', 끄기: 'Off', 켜짐: 'On',
   '공격할 친구': 'Friends to attack', 공격: 'Attack', 친선전: 'Friendly', 전적: 'Record', 다시보기: 'Replay', 복수: 'Revenge', '복수하기': 'Take revenge', '받은 공격': 'Attacks received', '함대전 탭으로': 'To Fleet Battle tab',
+  // 연맹·시즌
+  연맹: 'Alliance', '연맹 만들기': 'Found alliance', '연맹 찾기': 'Find alliances', 만들기: 'Found', 들어가기: 'Join', '가득 참': 'Full', '연맹 나가기': 'Leave alliance', 나가기: 'Leave', 연맹장: 'Leader',
+  '이번 주 연맹 보스': "This week's alliance boss", '남은 체력': 'HP left', '내 피해 (이번 주)': 'My damage (this week)', '처치 보상 받기': 'Claim boss reward', '보상 받음': 'Claimed', '피해를 줘야 받아요': 'Deal damage to qualify',
+  '주간 연맹전': 'Weekly alliance war', '연맹 점수': 'Alliance score', '단계 보상 받기': 'Claim tier rewards', '연맹원 내보내기': 'Remove member',
+  '시즌 리그': 'Season league', 치장: 'Cosmetics', '함선 색': 'Ship color', '깃발 무늬': 'Flag pattern', '깃발 색': 'Flag color', 칭호: 'Title', '칭호 없음': 'No title', 기본: 'Default',
+  브론즈: 'Bronze', 실버: 'Silver', 골드: 'Gold', 플래티넘: 'Platinum', 다이아: 'Diamond',
   '모든 전투함': 'All warships', '2배속': '2× speed', '보통 속도': 'Normal speed', '승리!': 'Victory!', '패배…': 'Defeat…', '방어 성공!': 'Defended!', '방어 실패…': 'Defense failed…',
   // 편의
   '언어 · Language': 'Language', '바꾸면 저장한 뒤 새로 불러와요 · Saves and reloads': 'Saves and reloads', '브라우저 알림': 'Browser notifications',

@@ -113,7 +113,12 @@ export const PVP = {
   logMax: 12,
 };
 
-const STAGE_MULT = [1, 3, 8, 20, 50, 120, 300, 700];
+/** 단계별 보상 배수 (선물과 같음) */
+export const STAGE_MULT = [1, 3, 8, 20, 50, 120, 300, 700];
+
+export function stageMult(stage: number): number {
+  return STAGE_MULT[Math.max(0, Math.min(STAGE_MULT.length, stage) - 1)];
+}
 
 /**
  * 승리 보상 — 게임이 주는 것이고 상대의 자원을 빼앗지 않아요.
