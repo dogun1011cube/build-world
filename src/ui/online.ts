@@ -7,8 +7,9 @@ import { SLIMES, type SlimeId } from '../data/slimes';
 import { STAGES } from '../data/planets';
 import { fmt } from '../data/resources';
 import { esc, ic, slimeURL, resName } from './util';
+import { BattleHub } from './pvpui';
 
-export type OnTab = 'friends' | 'rank' | 'mail';
+export type OnTab = 'friends' | 'rank' | 'mail' | 'battle';
 
 const PUBLISH_EVERY = 120_000;
 const MAIL_EVERY = 60_000;
@@ -56,8 +57,12 @@ export class OnlineHub {
   draft: { to: string; slime: number | null; want: SlimeId | '' } | null = null;
   private lastPublish = 0;
   private _social: Social | null = null;
+  /** 함대전 탭 */
+  readonly battle: BattleHub;
 
-  constructor(private ui: UI) {}
+  constructor(public ui: UI) {
+    this.battle = new BattleHub(this);
+  }
 
   get core(): GameCore {
     return this.ui.core;
@@ -90,7 +95,7 @@ export class OnlineHub {
   }
 
   unread(): number {
-    return this.status() === 'ok' ? this.gifts.length + this.incoming.length : 0;
+    return this.status() === 'ok' ? this.gifts.length + this.incoming.length + this.battle.fresh : 0;
   }
 
   /** 5초마다 — 프로필 갱신과 우편함 확인 */
@@ -113,12 +118,12 @@ export class OnlineHub {
     this.draft = null;
   }
 
-  private changed() {
+  changed() {
     this.ui.panels.dirty = true;
     this.ui.refresh();
   }
 
-  private async run<T>(f: () => Promise<T>, quiet = false): Promise<T | undefined> {
+  async run<T>(f: () => Promise<T>, quiet = false): Promise<T | undefined> {
     this.busy = true;
     this.changed();
     try {
@@ -142,7 +147,7 @@ export class OnlineHub {
     if (!this.account?.user || !this.st.joined) return false;
     this.lastPublish = Date.now();
     try {
-      await this.social.publish(this.myCode, this.core.online.summary(), this.core.online.snapshot());
+      await this.social.publish(this.myCode, this.core.online.summary(), this.core.online.snapshot(), this.battle.publicInfo());
       this.err = '';
       return true;
     } catch (e) {
@@ -157,7 +162,7 @@ export class OnlineHub {
     this.st.name = n;
     this.st.joined = true;
     const ok = await this.run(async () => {
-      await this.social.publish(this.myCode, this.core.online.summary(), this.core.online.snapshot());
+      await this.social.publish(this.myCode, this.core.online.summary(), this.core.online.snapshot(), this.battle.publicInfo());
       return true;
     });
     if (!ok) {
@@ -235,6 +240,8 @@ export class OnlineHub {
     } catch (e) {
       this.err = onlineError(e);
     }
+    // 받은 함대전 기록 (보안 규칙이 아직 없으면 조용히 넘어감)
+    await this.battle.checkIncoming();
     this.changed();
   }
 
@@ -547,6 +554,9 @@ export class OnlineHub {
       case 'onclaim':
         void this.claim(v);
         return true;
+      case 'onbattle':
+        this.ui.panels.act('tab', 'online:battle', document.body);
+        return true;
       case 'onclaimall':
         void this.claimAll();
         return true;
@@ -560,10 +570,11 @@ export class OnlineHub {
         void this.settle(v);
         return true;
     }
-    return false;
+    return this.battle.act(a, v);
   }
 
   onInput(a: string, t: HTMLInputElement | HTMLSelectElement) {
+    if (this.battle.onInput(a, t)) return;
     if (!this.draft) return;
     if (a === 'onslime') this.draft.slime = t.value ? Number(t.value) : null;
     else if (a === 'onwant') this.draft.want = (t.value as SlimeId) || '';
@@ -578,6 +589,8 @@ export class OnlineHub {
     if (tab === 'rank' && (!this.board || now - this.boardAt > 60_000)) void this.refreshBoard();
     if (tab === 'friends' && now - this.friendsAt > 60_000) void this.refreshFriends();
     if (tab === 'mail' && now - this.mailAt > 15_000) void this.refreshMail();
+    if (tab === 'battle' && now - this.friendsAt > 60_000) void this.refreshFriends();
+    if (tab === 'mail' || tab === 'battle') this.battle.fresh = 0;
   }
 
   render(tabBtn: (panel: string, id: string, label: string, n?: number | string) => string): [string, string] {
@@ -603,10 +616,11 @@ export class OnlineHub {
       ];
     }
     const n = this.unread();
-    const tabs = tabBtn('online', 'friends', '친구', this.st.friends.length || undefined) + tabBtn('online', 'rank', '순위') + tabBtn('online', 'mail', '우편함', n || undefined);
+    const tabs = tabBtn('online', 'friends', '친구', this.st.friends.length || undefined) + tabBtn('online', 'battle', '함대전') + tabBtn('online', 'rank', '순위') + tabBtn('online', 'mail', '우편함', n || undefined);
     let c = this.err ? `<div class="card warnbox"><div class="ds" style="color:var(--red)">${ic('warn')} ${esc(this.err)}</div></div>` : '';
     if (this.tab === 'rank') c += this.renderRank();
     else if (this.tab === 'mail') c += this.renderMail();
+    else if (this.tab === 'battle') c += this.battle.render();
     else c += this.renderFriends();
     return [tabs, c];
   }
@@ -666,6 +680,8 @@ export class OnlineHub {
 
   private renderMail(): string {
     let h = `<div class="row" style="justify-content:space-between"><div class="sect" style="flex:1">선물 ${this.gifts.length}개</div><button class="btn tiny ghost" data-a="onreload" ${this.busy ? 'disabled' : ''}>새로고침</button></div>`;
+    const defs = this.core.state.pvp.log.filter((r) => r.role === 'def').slice(0, 5);
+    if (defs.length) h += `<div class="sect">받은 공격</div>${this.battle.renderLog(defs, true)}<div class="btnrow"><button class="btn tiny ghost" data-a="onbattle">함대전 탭으로</button></div>`;
     if (!this.gifts.length) h += `<div class="card"><div class="ds">받은 선물이 없어요. 친구들은 하루에 한 번씩 선물을 보낼 수 있어요.</div></div>`;
     else {
       h += `<div class="btnrow"><button class="btn small gold" data-a="onclaimall" ${this.busy ? 'disabled' : ''}>${ic('gift')} 모두 받기</button></div>`;

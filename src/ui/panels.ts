@@ -824,7 +824,7 @@ export class Panels {
   }
 
   onInput(a: string, t: HTMLInputElement) {
-    if (a === 'onslime' || a === 'onwant') {
+    if (a === 'onslime' || a === 'onwant' || a === 'pvpcap') {
       this.ui.online.onInput(a, t);
       return;
     }

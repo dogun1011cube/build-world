@@ -1,6 +1,7 @@
 export type GameEvent =
   | 'tick'
   | 'warp'
+  | 'pvp'
   | 'resources'
   | 'buildings'
   | 'buildingPlaced'

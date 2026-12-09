@@ -22,7 +22,10 @@ service cloud.firestore {
         && request.resource.data.score is number
         && request.resource.data.seeds is number
         && request.resource.data.beauty is number
-        && request.resource.data.snap is string && request.resource.data.snap.size() < 200000;
+        && request.resource.data.snap is string && request.resource.data.snap.size() < 200000
+        // 함대전 방어 정보 (없어도 됨)
+        && (!('def' in request.resource.data) || (request.resource.data.def is string && request.resource.data.def.size() < 20000))
+        && (!('peace' in request.resource.data) || request.resource.data.peace is bool);
 
       // 좋아요 — 문서 id가 누른 사람 uid라서 한 사람당 하나, 자기 자신에게는 못 누름
       match /likes/{from} {
@@ -65,6 +68,25 @@ service cloud.firestore {
         && request.resource.data.status in ['accepted', 'declined']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'back']);
       allow delete: if signedIn() && resource.data.from == me();
+    }
+
+    // 함대전 기록 — 공격한 사람이 만들고, 방어한 사람이 확인하면(삭제) 끝
+    // 보상은 게임이 주는 것이라 상대의 자원·저장에는 손대지 않음
+    match /battles/{id} {
+      // 없는 문서(이미 확인한 것)를 확인할 때는 resource가 null — 새는 정보가 없으므로 허용
+      allow read: if signedIn() && (resource == null || resource.data.to == me() || resource.data.from == me());
+      allow create: if signedIn()
+        && request.resource.data.from == me()
+        && request.resource.data.to is string && request.resource.data.to != me()
+        && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 24
+        && request.resource.data.seed is number
+        && request.resource.data.a is string && request.resource.data.a.size() < 20000
+        && request.resource.data.d is string && request.resource.data.d.size() < 20000
+        && request.resource.data.win is bool
+        && request.resource.data.rev is bool
+        && request.resource.data.friendly is bool
+        && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 't', 'seed', 'a', 'd', 'win', 'rev', 'friendly', 'v']);
+      allow delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
     }
   }
 }

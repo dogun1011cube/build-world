@@ -77,5 +77,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'relicHunter', name: '은하의 보물', desc: '은하 유물 3개 찾기', cond: { type: 'stat', key: 'relics', n: 3 }, reward: { exotic: 100 }, major: true },
   { id: 'shipwright', name: '조선소의 장인', desc: '함선 강화 10번 하기', cond: { type: 'stat', key: 'shipUpgrades', n: 10 }, reward: { alloy: 6000 } },
   { id: 'union', name: '은하 연합', desc: '은하 연합 단계에 도달하기', cond: { type: 'stage', n: 8 }, reward: { exotic: 300 }, major: true },
+  { id: 'pvpFirst', name: '첫 승전', desc: '함대전에서 처음 이기기', cond: { type: 'stat', key: 'pvpWins', n: 1 }, reward: { alloy: 3000, circuits: 400 } },
+  { id: 'admiral', name: '제독', desc: '함대전 10번 이기기', cond: { type: 'stat', key: 'pvpWins', n: 10 }, reward: { exotic: 60, crystal: 2000 }, major: true },
+  { id: 'bulwark', name: '난공불락', desc: '받은 공격을 5번 막아 내기', cond: { type: 'stat', key: 'pvpDefWins', n: 5 }, reward: { alloy: 6000, crystal: 1500 } },
+  { id: 'avenger', name: '되갚아 주마', desc: '복수전 한 번 치르기', cond: { type: 'stat', key: 'pvpRevenge', n: 1 }, reward: { circuits: 800 } },
   { id: 'collectorAll', name: '완벽한 도감', desc: '슬라임 17종 모두 발견하기', cond: { type: 'species', n: 17 }, reward: { exotic: 100 }, major: true },
 ];

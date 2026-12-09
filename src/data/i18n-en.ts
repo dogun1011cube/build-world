@@ -184,6 +184,10 @@ export const DATA = {
     relicHunter: ['Galactic Treasure', 'Find 3 galaxy relics'],
     shipwright: ['Master Shipwright', 'Upgrade ships 10 times'],
     union: ['Galactic Union', 'Reach the Galactic Union stage'],
+    pvpFirst: ['First Victory', 'Win your first fleet battle'],
+    admiral: ['Admiral', 'Win 10 fleet battles'],
+    bulwark: ['Impregnable', 'Repel 5 attacks'],
+    avenger: ['Payback', 'Fight a revenge battle'],
   } as Record<string, Pair>,
   tr: {
     diligent: ['Diligent', 'Work +15%'],
@@ -261,6 +265,11 @@ export const UI: Record<string, string> = {
   '친구와 함께': 'Play with friends', '설정에서 로그인하기': 'Log in from Settings', '온라인 참여하기': 'Join online', 참여하기: 'Join', '친구 추가': 'Add friend', 추가: 'Add', 순위: 'Ranking', 우편함: 'Mailbox', '코드 복사': 'Copy code', '내 행성 보기': 'View my planet',
   '이름 바꾸기': 'Rename', '친구 코드': 'Friend code', 점수: 'Score', 구경: 'Visit', '슬라임 보내기': 'Send slime', '모두 받기': 'Claim all', 거절: 'Decline', 보내기: 'Send', '돌아가기': 'Back', 좋아요: 'Like', '좋아요 누름': 'Liked', 선물: 'Gift', '오늘 선물함': 'Gifted today', '내 순위': 'My rank',
   '종합 점수': 'Total score', '취소하고 돌려받기': 'Cancel & take back',
+  // 함대전
+  함대전: 'Fleet Battle', '공격 함대': 'Attack fleet', '방어 준비': 'Defense', '출격 편대': 'Sortie group', '공격 진형': 'Attack formation', '방어 진형': 'Defense formation', '방어 함대': 'Defense fleet',
+  돌격: 'Charge', 포위: 'Encircle', 방어: 'Defend', '함장 없음': 'No captain', '미끼 위성': 'Decoy satellite', 띄우기: 'Launch', '평화 모드': 'Peace mode', 켜기: 'On', 끄기: 'Off', 켜짐: 'On',
+  '공격할 친구': 'Friends to attack', 공격: 'Attack', 친선전: 'Friendly', 전적: 'Record', 다시보기: 'Replay', 복수: 'Revenge', '복수하기': 'Take revenge', '받은 공격': 'Attacks received', '함대전 탭으로': 'To Fleet Battle tab',
+  '모든 전투함': 'All warships', '2배속': '2× speed', '보통 속도': 'Normal speed', '승리!': 'Victory!', '패배…': 'Defeat…', '방어 성공!': 'Defended!', '방어 실패…': 'Defense failed…',
   // 편의
   '언어 · Language': 'Language', '바꾸면 저장한 뒤 새로 불러와요 · Saves and reloads': 'Saves and reloads', '브라우저 알림': 'Browser notifications',
   '창을 내려 둔 동안 건물 완공·탐사 귀환·저장고 가득 참을 알려 줘요 (브라우저가 열려 있을 때만)': 'While the tab is hidden: buildings finished, ships returned, storage full (only while the browser is open)',

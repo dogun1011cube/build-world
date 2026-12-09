@@ -8,8 +8,10 @@ import type { TraitId, WeatherId } from '../data/life';
 import type { BossId, CivId } from '../data/cosmos';
 import type { ChallengeId, PerkId } from '../data/prestige';
 import type { ModId, ThemeId, Weapon } from '../data/frontier';
+import type { Formation } from '../data/battle';
+import type { BSide } from './battle';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export interface BuildingInst {
   id: number;
@@ -348,6 +350,59 @@ export interface GameState {
   warp: WarpState;
   /** 살아 움직이는 은하 — 해적 기지·영역·혜성·초신성 타이머 */
   frontier: FrontierState;
+  /** 함대전 — 진형·함장·방어 준비·전적 */
+  pvp: PvpState;
+}
+
+/** 함대전 한 판의 기록 (다시보기용 입력 포함) */
+export interface BattleRecord {
+  id: string;
+  /** 실제 시각 (Date.now) */
+  t: number;
+  role: 'atk' | 'def';
+  foe: string;
+  foeName: string;
+  /** 내가 이겼는지 */
+  win: boolean;
+  /** 복수전이었는지 */
+  rev: boolean;
+  /** 친선전 (보상 없음) */
+  friendly?: boolean;
+  seed: number;
+  a: BSide;
+  d: BSide;
+  gains: Partial<Record<ResourceId, number>>;
+  /** 보상이 없었던 까닭 — full: 창고 가득, limit: 오늘 보상 횟수 끝 */
+  note?: 'full' | 'limit';
+  /** 받은 공격에 이미 복수했는지 */
+  revenged?: boolean;
+}
+
+export interface PvpState {
+  /** 공격 진형 */
+  form: Formation;
+  /** 방어 진형 */
+  defForm: Formation;
+  /** 함장 슬라임 id */
+  captain: number | null;
+  /** 방어 함대 — 0이면 모든 전투함, 1~3이면 그 편대 */
+  defGroup: number;
+  /** 미끼 위성 수 */
+  decoys: number;
+  /** 평화 모드 — 공격하지도 받지도 않음 */
+  peace: boolean;
+  /** 마지막으로 공격한 실제 시각 */
+  lastAttack: number;
+  /** 하루 기록의 날짜 (YYYY-MM-DD) */
+  day: string;
+  /** 오늘 상대별 공격 횟수 */
+  attacks: Record<string, number>;
+  /** 오늘 보상을 받은 공격·방어 수 */
+  rewarded: number;
+  defended: number;
+  log: BattleRecord[];
+  /** 이미 처리한 전투 문서 id */
+  seen: string[];
 }
 
 export interface Friend {
@@ -395,6 +450,10 @@ export function emptyWarp(): WarpState {
 
 export function emptyFrontier(): FrontierState {
   return { pirateIn: -1, claimIn: -1, cometIn: -1, novaIn: -1 };
+}
+
+export function emptyPvp(): PvpState {
+  return { form: 'charge', defForm: 'defend', captain: null, defGroup: 0, decoys: 0, peace: false, lastAttack: 0, day: '', attacks: {}, rewarded: 0, defended: 0, log: [], seen: [] };
 }
 
 export function emptyOnline(): OnlineState {

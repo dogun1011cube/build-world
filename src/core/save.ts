@@ -1,4 +1,4 @@
-import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, type GameState, type CosmosState, type MetaState, type OnlineState, type Settings, type WarpState, type FrontierState, type GalaxyNode, type Ship } from './state';
+import { SAVE_VERSION, defaultSettings, emptyResources, emptyMissions, emptyMarket, emptyCosmos, emptyMeta, emptyOnline, emptyWarp, emptyFrontier, emptyPvp, type GameState, type CosmosState, type MetaState, type OnlineState, type Settings, type WarpState, type FrontierState, type PvpState, type GalaxyNode, type Ship } from './state';
 import { TRAITS, TRAIT_ORDER, WEATHERS, EXP_EVENTS } from '../data/life';
 import { RESOURCE_ORDER } from '../data/resources';
 import { BUILDINGS } from '../data/buildings';
@@ -12,6 +12,8 @@ import { STORIES } from '../data/story';
 import { MODULES, THEMES, WARP, SHIP_MAX_LV, GROUPS, FRONTIER } from '../data/frontier';
 import { NODE_KIND_NAMES } from '../data/planets';
 import { SHIPS } from '../data/buildings';
+import { FORMATIONS, BATTLE, type Formation } from '../data/battle';
+import { PvpManager } from './managers/pvp';
 
 export const SAVE_KEY = 'buildworld.save';
 const BACKUP_KEY = 'buildworld.save.backup';
@@ -202,6 +204,7 @@ export class SaveManager {
       online: validOnline(s.online),
       warp: validWarp(s.warp),
       frontier: validFrontier(s.frontier),
+      pvp: validPvp(s.pvp),
     };
     // 열지 않은 은하의 천체는 버림
     const opened = new Set([0, ...st.warp.galaxies.map((w) => w.g)]);
@@ -214,6 +217,7 @@ export class SaveManager {
       if (n.boss && !BOSSES[n.boss]) delete n.boss;
     }
     st.meta.bestStage = Math.max(st.meta.bestStage, st.stage);
+    if (st.pvp.captain != null && !slimes.some((x: any) => x.id === st.pvp.captain)) st.pvp.captain = null;
     // nextId가 기존 id보다 커야 함
     const maxId = Math.max(0, ...slimes.map((x: any) => x.id), ...[...buildingIds], ...st.ships.map((x) => x.id), ...st.expeditions.map((e) => e.id), ...pendingEvents.map((e) => e.id), ...rules.map((r) => r.id));
     st.nextId = Math.max(st.nextId, maxId + 1);
@@ -367,6 +371,26 @@ function validCosmos(v: any): CosmosState {
   out.raidIn = n(v.raidIn, -1, -1);
   out.raids = n(v.raids, 0, 0) | 0;
   out.last = v.last && typeof v.last.text === 'string' ? { won: !!v.last.won, text: v.last.text, t: n(v.last.t, 0) } : null;
+  return out;
+}
+
+function validPvp(v: any): PvpState {
+  const out = emptyPvp();
+  if (!v || typeof v !== 'object') return out;
+  const form = (f: unknown, d: Formation): Formation => (FORMATIONS[f as Formation] ? (f as Formation) : d);
+  out.form = form(v.form, out.form);
+  out.defForm = form(v.defForm, out.defForm);
+  out.captain = typeof v.captain === 'number' ? v.captain : null;
+  out.defGroup = num(v.defGroup, 0, 0, GROUPS) | 0;
+  out.decoys = num(v.decoys, 0, 0, BATTLE.maxDecoys) | 0;
+  out.peace = !!v.peace;
+  out.lastAttack = num(v.lastAttack, 0, 0);
+  out.day = typeof v.day === 'string' ? v.day.slice(0, 10) : '';
+  if (v.attacks && typeof v.attacks === 'object') for (const [k, n] of Object.entries(v.attacks).slice(0, 100)) if (typeof n === 'number' && n > 0) out.attacks[k.slice(0, 128)] = Math.min(99, Math.floor(n));
+  out.rewarded = num(v.rewarded, 0, 0, 999) | 0;
+  out.defended = num(v.defended, 0, 0, 999) | 0;
+  out.log = PvpManager.validLog(v.log);
+  out.seen = arr<any>(v.seen).filter((x) => typeof x === 'string').slice(-60);
   return out;
 }
 

@@ -5,6 +5,7 @@
  *  profiles/{uid}/likes/{me} 좋아요 (한 사람당 하나)
  *  gifts/{id}                친구에게 보낸 선물 (받는 사람이 열면 삭제)
  *  trades/{id}               슬라임 교환 제안
+ *  battles/{id}              함대전 기록 (방어한 사람이 확인하면 삭제)
  *
  * 접근 권한은 저장소의 firestore.rules가 지킵니다.
  */
@@ -17,6 +18,33 @@ export interface Profile extends ProfileSummary {
   code: string;
   t: number;
   snap?: string;
+  /** 평화 모드 */
+  peace: boolean;
+  /** 방어 전력 (한눈에 보기) */
+  dpow: number;
+  /** 방어 스냅샷 (JSON) */
+  def?: string;
+}
+
+/** 프로필과 함께 올리는 함대전 정보 */
+export interface PvpPublic {
+  def: string;
+  dpow: number;
+  peace: boolean;
+}
+
+export interface BattleDoc {
+  id: string;
+  from: string;
+  fromName: string;
+  to: string;
+  t: number;
+  seed: number;
+  a: string;
+  d: string;
+  win: boolean;
+  rev: boolean;
+  friendly: boolean;
 }
 
 export interface GiftDoc {
@@ -47,7 +75,7 @@ export type BoardKey = 'score' | 'seeds' | 'beauty';
 const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? x : 0);
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
 
-function toProfile(uid: string, d: Record<string, unknown>, withSnap = false): Profile {
+function toProfile(uid: string, d: Record<string, unknown>, withSnap = false, withDef = false): Profile {
   return {
     uid,
     code: str(d.code),
@@ -62,6 +90,9 @@ function toProfile(uid: string, d: Record<string, unknown>, withSnap = false): P
     beauty: num(d.beauty),
     t: num(d.t),
     snap: withSnap && typeof d.snap === 'string' ? d.snap : undefined,
+    peace: !!d.peace,
+    dpow: num(d.dpow),
+    def: withDef && typeof d.def === 'string' ? d.def : undefined,
   };
 }
 
@@ -80,9 +111,9 @@ export class Social {
 
   // ───────── 프로필 ─────────
 
-  publish(code: string, sum: ProfileSummary, snap: PlanetSnap) {
+  publish(code: string, sum: ProfileSummary, snap: PlanetSnap, pvp: PvpPublic) {
     return this.db(async ({ db, fsMod }, uid) => {
-      await fsMod.setDoc(fsMod.doc(db, 'profiles', uid), { ...sum, code, t: Date.now(), snap: JSON.stringify(snap), v: 1 });
+      await fsMod.setDoc(fsMod.doc(db, 'profiles', uid), { ...sum, code, t: Date.now(), snap: JSON.stringify(snap), ...pvp, v: 1 });
     });
   }
 
@@ -92,10 +123,10 @@ export class Social {
     });
   }
 
-  profile(uid: string, withSnap = false): Promise<Profile | null> {
+  profile(uid: string, withSnap = false, withDef = false): Promise<Profile | null> {
     return this.db(async ({ db, fsMod }) => {
       const snap = await fsMod.getDoc(fsMod.doc(db, 'profiles', uid));
-      return snap.exists() ? toProfile(uid, snap.data(), withSnap) : null;
+      return snap.exists() ? toProfile(uid, snap.data(), withSnap, withDef) : null;
     });
   }
 
@@ -230,5 +261,35 @@ export class Social {
         return { status: d.status as TradeStatus, slime: d.slime as SlimeGift, back: (d.back as SlimeGift) || null };
       }),
     );
+  }
+
+  // ───────── 함대전 ─────────
+
+  /** 전투 기록을 상대에게 보냄 — 문서 id를 돌려줌 */
+  sendBattle(b: Omit<BattleDoc, 'id' | 'from' | 't'>): Promise<string> {
+    return this.db(async ({ db, fsMod }, uid) => {
+      const ref = await fsMod.addDoc(fsMod.collection(db, 'battles'), { ...b, from: uid, t: Date.now(), v: 1 });
+      return ref.id;
+    });
+  }
+
+  /** 나에게 온 전투 기록 */
+  battles(): Promise<BattleDoc[]> {
+    return this.db(async ({ db, fsMod }, uid) => {
+      const r = await fsMod.getDocs(fsMod.query(fsMod.collection(db, 'battles'), fsMod.where('to', '==', uid), fsMod.limit(30)));
+      return r.docs
+        .map((d) => {
+          const x = d.data();
+          return { id: d.id, from: str(x.from), fromName: str(x.fromName) || '?', to: str(x.to), t: num(x.t), seed: num(x.seed), a: str(x.a), d: str(x.d), win: !!x.win, rev: !!x.rev, friendly: !!x.friendly };
+        })
+        .sort((p, q) => p.t - q.t);
+    });
+  }
+
+  /** 확인한 전투 기록 지우기 */
+  clearBattle(id: string) {
+    return this.db(async ({ db, fsMod }) => {
+      await fsMod.deleteDoc(fsMod.doc(db, 'battles', id));
+    });
   }
 }
